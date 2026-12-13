@@ -24,6 +24,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 FONT_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
 MIDDLE_DOT = "·"
+# Bold umlauts are a base letter plus a diaeresis drawn by hand: struck twice, the regular
+# glyph's two dots merge into one bar.
+_BASE_LETTER = {"Ä": "A", "Ö": "O", "Ü": "U", "ä": "a", "ö": "o", "ü": "u"}
 
 
 @dataclass(frozen=True)
@@ -40,9 +43,37 @@ class Face:
     def render(
         self, draw: ImageDraw.ImageDraw, x: int, baseline: int, text: str, fill: int
     ) -> None:
+        if self.bold and any(ch in _BASE_LETTER for ch in text):
+            self._render_with_umlauts(draw, x, baseline, text, fill)
+            return
         draw.text((x, baseline), text, font=self.font, anchor="ls", fill=fill)
         if self.bold and text != MIDDLE_DOT:  # a doubled dot would read as a dash
             draw.text((x + 1, baseline), text, font=self.font, anchor="ls", fill=fill)
+
+    def _render_with_umlauts(
+        self, draw: ImageDraw.ImageDraw, x: int, baseline: int, text: str, fill: int
+    ) -> None:
+        """Bold text with umlauts: base letters struck twice, each diaeresis drawn once."""
+        plain = "".join(_BASE_LETTER.get(ch, ch) for ch in text)
+        draw.text((x, baseline), plain, font=self.font, anchor="ls", fill=fill)
+        draw.text((x + 1, baseline), plain, font=self.font, anchor="ls", fill=fill)
+        for i, ch in enumerate(text):
+            if ch in _BASE_LETTER:
+                pen = x + round(self.font.getlength(text[:i], mode="1"))
+                self._diaeresis(draw, pen, baseline, _BASE_LETTER[ch], fill)
+
+    def _diaeresis(
+        self, draw: ImageDraw.ImageDraw, pen: int, baseline: int, base: str, fill: int
+    ) -> None:
+        """Two distinct dots centred over the emboldened *base*, a blank row above it."""
+        left, right, top = _bold_ink(self, base)
+        dot = 1 if self.size < 13 else 2  # width and height of one dot
+        room = right - left - 2 * dot
+        gap = 1 if room % 2 else 2  # at least one blank column, and centred
+        start = pen + left + (room - gap) // 2
+        bottom = baseline + top - 2  # last dot row, one blank row above the letter
+        for dx in (0, dot + gap):
+            draw.rectangle((start + dx, bottom - dot + 1, start + dx + dot - 1, bottom), fill=fill)
 
 
 @cache
@@ -157,3 +188,14 @@ def _ink_extent(face: Face, text: str) -> tuple[int, int]:
     if bbox is None:
         return 0, 0
     return bbox[0] - size, bbox[2] - size
+
+
+@lru_cache(maxsize=256)
+def _bold_ink(face: Face, base: str) -> tuple[int, int, int]:
+    """Ink of the emboldened letter *base*: left and right (exclusive) relative to the pen,
+    and top relative to the baseline (negative above it)."""
+    size = face.size
+    probe = Image.new("1", (3 * size, 3 * size), 0)
+    face.render(ImageDraw.Draw(probe), size, 2 * size, base, 255)
+    left, top, right, _ = probe.getbbox() or (size, 2 * size, size, 2 * size)
+    return left - size, right - size, top - 2 * size
