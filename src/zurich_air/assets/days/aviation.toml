@@ -1,0 +1,246 @@
+# Aviation anniversaries for the "aviation" calendar. Every entry cites a source that
+# states its date and year (source2 and note record the cross-check). Texts are English,
+# upper case, and may use {years}.
+
+[[anniversary]]
+date = "01-07"
+year = 1785
+text = "1785 · CHANNEL BY BALLOON"
+icon = "balloon"
+source = "https://en.wikipedia.org/wiki/Jean-Pierre_Blanchard"
+source2 = "https://www.history.com/this-day-in-history/january-7/across-the-english-channel-in-a-balloon"
+note = "Blanchard and Jeffries, Dover to the forest of Guines near Calais. First aerial crossing of the Channel."
+
+[[anniversary]]
+date = "01-21"
+year = 1976
+text = "1976 · CONCORDE IN SERVICE"
+icon = "plane"
+source = "https://en.wikipedia.org/wiki/Concorde"
+source2 = "https://www.guinnessworldrecords.com/world-records/472739-first-scheduled-supersonic-passenger-flight"
+note = "First scheduled supersonic passenger flights: BA London-Bahrain and Air France Paris-Dakar-Rio, simultaneous take-off."
+
+[[anniversary]]
+date = "01-24"
+year = 1913
+text = "1913 · BIDER FLIES PYRENEES"
+icon = "plane"
+source = "https://en.wikipedia.org/wiki/Oskar_Bider"
+source2 = "https://fly.historicwings.com/?p=1375"
+note = "Pau to Madrid (stop at Guadalajara). The Swiss HLS (hls-dhs-dss.ch/de/articles/029853) confirms January 1913 but gives no day; 24 Jan is from Wikipedia and Historic Wings."
+
+[[anniversary]]
+date = "02-09"
+year = 1969
+text = "1969 · 747 FIRST FLIGHT"
+icon = "plane"
+source = "https://en.wikipedia.org/wiki/Boeing_747"
+source2 = "https://www.historylink.org/file/1181"
+note = "Prototype 'City of Everett' from Paine Field, Everett."
+
+[[anniversary]]
+date = "03-21"
+year = 1999
+text = "1999 · BALLOON CIRCLES GLOBE"
+icon = "balloon"
+source = "https://en.wikipedia.org/wiki/Breitling_Orbiter"
+source2 = "https://www.swissinfo.ch/eng/archive-science/airborne-adventure_record-setting-balloon-flight-marks-20th-anniversary/44840082"
+note = "Piccard and Jones land Breitling Orbiter 3 in the Egyptian desert (launched Chateau-d'Oex 1 Mar). The finish line over Mauritania was crossed 1-2 days earlier (Wikipedia says 19 Mar, other accounts 20 Mar); 21 Mar is the landing."
+
+[[anniversary]]
+date = "03-26"
+year = 1931
+text = "1931 · SWISSAIR FOUNDED"
+icon = "swiss"
+source = "https://en.wikipedia.org/wiki/Swissair"
+source2 = "https://www.srf.ch/radio-srf-1/mythos-swissair-die-swissair-war-mehr-als-eine-fluggesellschaft"
+note = "Merger of Ad Astra Aero and Balair. The HLS gives only 'March 1931' and says the merger was backdated to 1 Jan 1931."
+
+[[anniversary]]
+date = "03-31"
+year = 2002
+text = "2002 · SWISS BEGINS FLYING"
+icon = "swiss"
+source = "https://en.wikipedia.org/wiki/Swiss_International_Air_Lines"
+source2 = "https://www.swissinfo.ch/eng/swiss-chronology/3292414"
+note = "First day of operations of Swiss International Air Lines (the renamed Crossair). The last Swissair flight landed 1 Apr 2002."
+
+[[anniversary]]
+date = "04-25"
+year = 1955
+text = "1955 · P-16 JET FIRST FLIGHT"
+icon = "plane"
+source = "https://en.wikipedia.org/wiki/FFA_P-16"
+source2 = "https://vintageaviationnews.com/warbird-articles/today-in-aviation-history-first-flight-of-the-ffa-p-16.html"
+note = "Swiss-designed FFA P-16 (J-3001, pilot Hans Haefliger) at Altenrhein. Not the first Swiss jet: the EFW N-20 briefly left the ground on 8 Apr 1952. Second source is an enthusiast site; no official source found."
+
+[[anniversary]]
+date = "04-27"
+year = 2005
+text = "2005 · A380 FIRST FLIGHT"
+icon = "plane"
+source = "https://en.wikipedia.org/wiki/Airbus_A380"
+source2 = "https://airbus.com/en/newsroom/press-releases/2005-04-a380-worlds-largest-commercial-aircraft-successfully-takes-to-the"
+note = "Toulouse-Blagnac, take-off 10:29 local."
+
+[[anniversary]]
+date = "05-04"
+year = 1959
+text = "1959 · PC-6 PORTER FLIES"
+icon = "plane"
+source = "https://www.pilatus-aircraft.com/en/company/heritage"
+source2 = "https://en.wikipedia.org/wiki/Pilatus_Aircraft"
+note = "First flight of the Pilatus PC-6 Porter (HB-FAN)."
+
+[[anniversary]]
+date = "05-21"
+year = 1927
+text = "1927 · LINDBERGH IN PARIS"
+icon = "plane"
+source = "https://en.wikipedia.org/wiki/Charles_Lindbergh"
+source2 = "https://www.history.com/this-day-in-history/may-21/lindbergh-lands-in-paris"
+note = "Took off from New York on 20 May and landed at Le Bourget at 22:22 local on 21 May. One PBS page wrongly gives 20 May for the landing."
+
+[[anniversary]]
+date = "05-27"
+year = 1931
+text = "1931 · PICCARD STRATOSPHERE"
+icon = "balloon"
+source = "https://en.wikipedia.org/wiki/Auguste_Piccard"
+source2 = "https://www.guinnessworldrecords.com/world-records/670770-first-person-to-reach-the-stratosphere"
+note = "Auguste Piccard and Paul Kipfer, from Augsburg to 15,781 m, the first people in the stratosphere. They landed on the Gurgl glacier, Austria."
+
+[[anniversary]]
+date = "06-14"
+year = 1948
+text = "1948 · ZURICH AIRPORT OPENS"
+icon = "swiss"
+source = "https://www.flughafen-zuerich.ch/en/company/flughafen-zuerich/airport-development/airport-history"
+source2 = "https://en.wikipedia.org/wiki/Zurich_Airport"
+note = "Kloten opens with runway 10/28: a Swissair DC-4 lands from Cairo and the first departure leaves for London. The terminal opened 8 Apr 1953 and the public opening festival ran 29-31 Aug 1953."
+
+[[anniversary]]
+date = "06-15"
+year = 1919
+text = "1919 · NONSTOP OVER ATLANTIC"
+icon = "plane"
+source = "https://en.wikipedia.org/wiki/Transatlantic_flight_of_Alcock_and_Brown"
+source2 = "https://blog.sciencemuseum.org.uk/the-first-non-stop-transatlantic-flight/"
+note = "Alcock and Brown took off from St John's on 14 Jun and landed near Clifden at 08:40 on 15 Jun. This entry marks the landing."
+
+[[anniversary]]
+date = "07-13"
+year = 1913
+text = "1913 · BIDER CROSSES ALPS"
+icon = "swiss"
+source = "https://en.wikipedia.org/wiki/Oskar_Bider"
+source2 = "https://www.swissinfo.ch/eng/science/crossing-the-alps/36421300"
+note = "Bern to Milan via Jungfraujoch, refuelling at Domodossola. Historic Wings alone says 7 Jul; Wikipedia and swissinfo (EN and FR) say 13 Jul. Separate from his 13 May 1913 Bern-Sion flight."
+
+[[anniversary]]
+date = "07-20"
+year = 1969
+text = "1969 · APOLLO 11 ON THE MOON"
+icon = "moon"
+source = "https://www.nasa.gov/history/july-20-1969-one-giant-leap-for-mankind/"
+source2 = "https://en.wikipedia.org/wiki/Apollo_11"
+note = "Landed 20:17 UTC (21:17 in Switzerland, which had no DST in 1969). Armstrong's first step was 02:56 UTC on 21 Jul."
+
+[[anniversary]]
+date = "07-25"
+year = 1909
+text = "1909 · BLERIOT OVER CHANNEL"
+icon = "plane"
+source = "https://en.wikipedia.org/wiki/Louis_Bl%C3%A9riot"
+source2 = "https://blog.sciencemuseum.org.uk/louis-bleriot-crossed-the-channel-a-century-ago"
+note = "Calais to Dover, take-off 04:41, 36.5 min. Source2 confirms it only implicitly ('25 July 2009 was the centenary')."
+
+[[anniversary]]
+date = "07-26"
+year = 2016
+text = "2016 · SOLAR ROUND-THE-WORLD"
+icon = "sun"
+source = "https://en.wikipedia.org/wiki/Solar_Impulse"
+source2 = "https://www.swissinfo.ch/eng/sci-tech/record-breaker_swiss-solar-plane-ends-round-the-world-tour/41329902"
+note = "Solar Impulse 2 lands in Abu Dhabi at about 04:00 local on 26 Jul (about 02:00 Swiss time); US media date it 25 Jul evening. Departed 9 Mar 2015."
+
+[[anniversary]]
+date = "07-27"
+year = 1949
+text = "1949 · FIRST JETLINER FLIES"
+icon = "plane"
+source = "https://en.wikipedia.org/wiki/De_Havilland_Comet"
+source2 = "https://heritage.baesystems.com/page/de-havilland-dh-106-comet-1-and-2"
+note = "de Havilland Comet prototype from Hatfield, flown by John Cunningham. First jet-airliner passenger service was 2 May 1952 (BOAC)."
+
+[[anniversary]]
+date = "08-27"
+year = 1939
+text = "1939 · FIRST JET FLIGHT"
+icon = "plane"
+source = "https://en.wikipedia.org/wiki/Heinkel_He_178"
+source2 = "https://www.guinnessworldrecords.com/world-records/first-flight-by-a-jet-engined-aircraft"
+note = "Heinkel He 178, pilot Erich Warsitz, Rostock-Marienehe. A short hop three days earlier (24 Aug) is not counted as the first flight."
+
+[[anniversary]]
+date = "09-23"
+year = 1910
+text = "1910 · CHAVEZ FLIES SIMPLON"
+icon = "plane"
+source = "https://en.wikipedia.org/wiki/Jorge_Ch%C3%A1vez"
+source2 = "https://www.swissinfo.ch/eng/sci-tech/village-recalls-record-flight-on-flimsy-wings/28407836"
+note = "First aeroplane crossing of the Alps, Ried-Brig to Domodossola. Chavez crashed on landing and died on 27 Sep; drop this entry if a purely upbeat list is wanted. Some pages misdate it to 9 Sep."
+
+[[anniversary]]
+date = "10-02"
+year = 2001
+text = "2001 · SWISSAIR GROUNDING"
+icon = "swiss"
+source = "https://en.wikipedia.org/wiki/Swissair"
+source2 = "https://www.flughafen-zuerich.ch/en/company/flughafen-zuerich/airport-development/airport-history"
+note = "The entire Swissair fleet was grounded; wording kept neutral. Swissair's last flight landed 1 Apr 2002, the day after SWISS took over (see 03-31)."
+
+[[anniversary]]
+date = "10-14"
+year = 1947
+text = "1947 · SOUND BARRIER BROKEN"
+icon = "plane"
+source = "https://en.wikipedia.org/wiki/Bell_X-1"
+source2 = "https://airandspace.si.edu/collection-objects/bell-x-1/nasm_A19510007000"
+note = "Chuck Yeager, Bell X-1 'Glamorous Glennis', Mach 1.06. The X-1 is rocket-powered; the 'jet' icon is used for the visual."
+
+[[anniversary]]
+date = "10-22"
+year = 1910
+text = "1910 · DÜBENDORF AIRSHOW"
+icon = "plane"
+source = "https://en.wikipedia.org/wiki/D%C3%BCbendorf_Air_Base"
+source2 = "https://histaero.ch/PDF/MMM_2014_Chronologie.pdf"
+note = "First air show (Flugfest) at the new Duebendorf airfield, 22-25 Oct (one source says to 26 Oct). The first take-off there was 20 Oct 1910 (Legagneux, Bleriot)."
+
+[[anniversary]]
+date = "11-21"
+year = 1783
+text = "1783 · HUMANS FLY OVER PARIS"
+icon = "balloon"
+source = "https://en.wikipedia.org/wiki/Montgolfier_brothers"
+source2 = "https://www.guinnessworldrecords.com/world-records/385167-first-free-manned-balloon-flight"
+note = "Pilatre de Rozier and d'Arlandes in a Montgolfier balloon, the first untethered human flight. Tethered ascents in Oct 1783 came first, so the text avoids 'first manned balloon'."
+
+[[anniversary]]
+date = "12-16"
+year = 1939
+text = "1939 · PILATUS FOUNDED"
+icon = "swiss"
+source = "https://www.pilatus-aircraft.com/en/company/heritage"
+source2 = "https://en.wikipedia.org/wiki/Pilatus_Aircraft"
+note = "Pilatus Flugzeugwerke AG founded in Stans."
+
+[[anniversary]]
+date = "12-17"
+year = 1903
+text = "1903 · FIRST POWERED FLIGHT"
+icon = "plane"
+source = "https://airandspace.si.edu/collection-objects/1903-wright-flyer/nasm_A19610048000"
+source2 = "https://en.wikipedia.org/wiki/Wright_Flyer"
+note = "Wright brothers, Kill Devil Hills near Kitty Hawk."

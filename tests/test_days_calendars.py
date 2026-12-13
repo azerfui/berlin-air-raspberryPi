@@ -107,9 +107,23 @@ def test_missing_data_file_means_no_anniversaries(tmp_path, monkeypatch, caplog)
         ANNIVERSARY.replace("plane", "nonsense"),
         ANNIVERSARY.replace("12-17", "13-40"),
         "[[anniversary]\n",
+        ANNIVERSARY.replace("{years} YEARS", "{year} YEARS"),
+        ANNIVERSARY.replace("{years}", "{}"),
+        ANNIVERSARY.replace("[[anniversary]]", "[[day]]"),
+        "",
+        ANNIVERSARY.replace("year = 1903", 'year = "1903"'),
+        ANNIVERSARY.replace('icon = "plane"\n', ""),
     ],
 )
 def test_invalid_data_file_means_no_anniversaries(tmp_path, monkeypatch, caplog, content):
     aviation_file(tmp_path, monkeypatch, content)
     assert calendar_days("aviation", 2026, Config()) == []
     assert len(caplog.records) == 1
+
+
+def test_source2_and_note_are_accepted(tmp_path, monkeypatch, caplog):
+    aviation_file(
+        tmp_path, monkeypatch, ANNIVERSARY + 'source2 = "https://example.org/b"\nnote = "x"\n'
+    )
+    assert len(calendar_days("aviation", 2026, Config())) == 1
+    assert not caplog.records

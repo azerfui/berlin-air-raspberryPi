@@ -11,7 +11,7 @@ from importlib import resources
 from importlib.resources.abc import Traversable
 from pathlib import Path
 
-from zurich_air.config import ICON_NAMES, Config, parse_day
+from zurich_air.config import ICON_NAMES, Config, parse_day, placeholders
 from zurich_air.days import Greeting, dates
 
 log = logging.getLogger(__name__)
@@ -68,8 +68,10 @@ def load_anniversaries(path: Traversable | Path = ANNIVERSARY_FILE) -> tuple[Ann
 def _load(path: Traversable | Path) -> tuple[Anniversary, ...]:
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
+        if "anniversary" not in data:
+            raise ValueError("no [[anniversary]] tables")
         found = []
-        for table in data.get("anniversary", []):
+        for table in data["anniversary"]:
             _, month, day = parse_day(table["date"])
             entry = Anniversary(
                 month, day, table["year"], table["text"], table["icon"], table["source"]
@@ -79,6 +81,7 @@ def _load(path: Traversable | Path) -> tuple[Anniversary, ...]:
                 and isinstance(entry.text, str)
                 and isinstance(entry.source, str)
                 and entry.icon in ICON_NAMES
+                and placeholders(entry.text) <= {"years"}
             ):
                 raise ValueError(f"bad entry {table['date']}")
             found.append(entry)
