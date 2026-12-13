@@ -121,6 +121,18 @@ def draw_badge(draw: ImageDraw.ImageDraw, left: int, top: int, number: int) -> N
     draw_text(draw, x, baseline, digit, fnt, fill=WHITE)
 
 
+STAR = ("...#...", "..###..", "#######", ".#####.", "..###..", ".##.##.", ".#...#.")
+STAR_SIZE = 7  # px square, marks a notable or vintage aircraft
+
+
+def draw_star(draw: ImageDraw.ImageDraw, left: int, top: int) -> None:
+    """The ★ marker, STAR_SIZE px square, with its top left corner at (left, top)."""
+    for dy, row in enumerate(STAR):
+        for dx, cell in enumerate(row):
+            if cell == "#":
+                draw.point((left + dx, top + dy), fill=BLACK)
+
+
 ARROW_SIZE = 7  # px square; odd, so the shaft of a straight arrow is centred
 _ARROW_HEAD = 3  # px, length of each side of the head
 

@@ -24,12 +24,14 @@ from PIL import Image, ImageDraw
 from zurich_air import i18n
 from zurich_air.config import Config
 from zurich_air.data.aircraft import Aircraft
+from zurich_air.data.reference import is_helicopter, is_notable_type, is_vintage_type
 from zurich_air.processing.phase import Phase
 from zurich_air.processing.route_check import VerifiedRoute
 from zurich_air.rendering import formatting
 from zurich_air.rendering.fonts import Face, cap_height, draw_text, font, text_width
 from zurich_air.rendering.layout import (
     BADGE_H,
+    BADGE_W,
     CALLSIGN,
     CALLSIGN_SPACE,
     LABEL_SPACE,
@@ -45,7 +47,14 @@ from zurich_air.rendering.layout import (
     TREND_SIZE,
     Box,
 )
-from zurich_air.rendering.symbols import ARROW_SIZE, draw_arrow, draw_badge, draw_trend
+from zurich_air.rendering.symbols import (
+    ARROW_SIZE,
+    STAR_SIZE,
+    draw_arrow,
+    draw_badge,
+    draw_star,
+    draw_trend,
+)
 
 PHASE_LABELS: dict[Phase, str] = {"arrival": "ARR", "departure": "DEP"}
 
@@ -75,16 +84,22 @@ def draw_flight_list(
         _draw_note(draw, box, i18n.text("no_aircraft", language), within)
         return
     phases, routes = phases or {}, routes or {}
+    for i, (aircraft, baseline) in enumerate(
+        zip(featured, row_baselines(box, len(featured)), strict=True)
+    ):
+        where = routes.get(aircraft.icao) or phases.get(aircraft.icao)
+        _draw_row(image, draw, box, baseline, i + 1, aircraft, where, config)
+
+
+def row_baselines(box: Box, count: int) -> list[int]:
+    """The baseline of the first line of each of *count* rows, evenly spaced down *box*."""
     cap = cap_height(font(CALLSIGN, bold=True))
     top = box.top + RADAR_GAP  # first cap line level with the top of the radar ring
     bottom = box.bottom - RADAR_GAP
     pitch = MAX_ROW_PITCH
-    if len(featured) > 1:
-        pitch = min(MAX_ROW_PITCH, (bottom - top - cap - LINE_GAP) // (len(featured) - 1))
-    for i, aircraft in enumerate(featured):
-        baseline = top + cap + i * pitch
-        where = routes.get(aircraft.icao) or phases.get(aircraft.icao)
-        _draw_row(image, draw, box, baseline, i + 1, aircraft, where, config)
+    if count > 1:
+        pitch = min(MAX_ROW_PITCH, (bottom - top - cap - LINE_GAP) // (count - 1))
+    return [top + cap + i * pitch for i in range(count)]
 
 
 def _draw_row(
@@ -115,6 +130,8 @@ def _draw_row(
 
     # Line 2: operator and model; where it is going flush right.
     baseline += LINE_GAP
+    if _is_starred(aircraft):
+        draw_star(draw, box.left + (BADGE_W - STAR_SIZE) // 2, baseline - STAR_SIZE)
     right = box.right
     if isinstance(where, VerifiedRoute):
         label = formatting.route_label(where)
@@ -133,6 +150,13 @@ def _draw_row(
     room = right - text_left
     text = next((t for t in formatting.descriptions(aircraft) if text_width(t, small) <= room), "")
     draw_text(draw, text_left, baseline, text, small)
+
+
+def _is_starred(aircraft: Aircraft) -> bool:
+    """Notable and vintage types get a star; helicopters keep their radar symbol alone."""
+    if is_helicopter(aircraft):
+        return False
+    return is_notable_type(aircraft.type_code) or is_vintage_type(aircraft.type_code)
 
 
 @dataclass(frozen=True)

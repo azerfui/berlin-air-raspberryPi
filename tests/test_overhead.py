@@ -21,10 +21,8 @@ def near_centre(dist_km, altitude_ft=2000, icao="4b0f01", **kwargs):
         icao=icao,
         lat=lat,
         lon=lon,
-        callsign="SWR318",
-        type_code="BCS3",
         altitude_ft=altitude_ft,
-        **kwargs,
+        **{"callsign": "SWR318", "type_code": "BCS3", **kwargs},
     )
 
 
@@ -46,8 +44,9 @@ def test_ties_go_to_the_lower_icao():
         {"dist_km": 1.0, "altitude_ft": None},
         {"dist_km": 1.0, "on_ground": True},
         {"dist_km": 1.0, "privacy": True},
+        {"dist_km": 1.0, "callsign": None, "type_code": None},
     ],
-    ids=["far", "high", "unknown-altitude", "ground", "privacy"],
+    ids=["far", "high", "unknown-altitude", "ground", "privacy", "unidentified"],
 )
 def test_not_overhead(kwargs):
     assert overhead_aircraft([near_centre(**kwargs)], CONFIG) is None

@@ -34,3 +34,13 @@ def test_overhead_line_replaces_the_airport_line(footer):
     Renderer(config).render(dataclasses.replace(scene, overhead=swr))
     left, right = footer()
     assert left.text == "OVERHEAD: SWISS A220 LHR →" and right.text == "SYNTHETIC DATA"
+
+
+def test_footer_falls_back_to_the_airport_line_when_the_overhead_does_not_fit(footer):
+    config = Config()
+    scene = preview_scene("typical", config)
+    swr = next(a for a in scene.aircraft if a.label == "SWR93D")
+    long_status = dataclasses.replace(scene, overhead=swr, source_label="LONG SOURCE " * 4)
+    Renderer(config).render(long_status)
+    left, _ = footer()
+    assert not left.text.startswith("OVERHEAD") and left.text.startswith("LDG")

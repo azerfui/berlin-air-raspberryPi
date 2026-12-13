@@ -1,6 +1,6 @@
 from PIL import Image
 
-from zurich_air.rendering.symbols import ARROW_SIZE, arrow
+from zurich_air.rendering.symbols import ARROW_SIZE, STAR, STAR_SIZE, arrow
 
 
 def test_arrows_point_in_eight_directions():
@@ -12,3 +12,8 @@ def test_arrows_point_in_eight_directions():
         assert turned.tobytes() == masks[(octant + 2) % 8].tobytes()
     assert masks[2].getpixel((ARROW_SIZE - 1, ARROW_SIZE // 2))  # E: tip on the right
     assert masks[1].getpixel((ARROW_SIZE - 1, 0))  # NE: tip top right
+
+
+def test_star_is_seven_pixels_and_symmetric():
+    assert len(STAR) == STAR_SIZE == 7
+    assert all(len(row) == 7 and row == row[::-1] for row in STAR)
