@@ -75,15 +75,23 @@ def advent_sundays(year: int) -> tuple[date, date, date, date]:
 
 
 def sechselaeuten(year: int, overrides: Sequence[str] = ()) -> date:
-    """Sechseläuten: the third Monday of April, a week later if that is Easter Monday.
+    """Sechseläuten: the third Monday of April.
 
-    An entry of *overrides* (``"YYYY-MM-DD"``) in *year* replaces the computed date.
+    If that Monday is Easter Monday the festival is a week later; if it is the Monday of Holy
+    Week it is a week earlier (2014: 28 Apr, 2019: 8 Apr, 2022: 25 Apr). The organisers can
+    deviate from this rule, which is what an entry of *overrides* (``"YYYY-MM-DD"``) in *year*
+    is for: it replaces the computed date.
     """
     for entry in overrides:
         if entry.startswith(f"{year:04d}-"):
             return date.fromisoformat(entry)
     day = nth_weekday(year, 4, MONDAY, 3)
-    return day + timedelta(days=7) if day == easter(year) + timedelta(days=1) else day
+    sunday = easter(year)
+    if day == sunday + timedelta(days=1):
+        return day + timedelta(days=7)
+    if day == sunday - timedelta(days=6):
+        return day - timedelta(days=7)
+    return day
 
 
 def yearly(year: int, month: int, day: int) -> date:

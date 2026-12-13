@@ -42,14 +42,22 @@ def test_fathers_day_is_the_first_sunday_of_june():
 @pytest.mark.parametrize(
     ("year", "expected"),
     [
-        (2026, (4, 20)), (2027, (4, 19)), (2028, (4, 24)), (2029, (4, 16)), (2030, (4, 15)),
+        (2026, (4, 20)), (2027, (4, 19)), (2028, (4, 24)), (2029, (4, 16)), (2030, (4, 8)),
         (2031, (4, 21)), (2032, (4, 19)), (2033, (4, 25)), (2034, (4, 17)), (2035, (4, 16)),
     ],
 )  # fmt: skip
 def test_sechselaeuten(year, expected):
-    # 2025, 2028 and 2033: the third Monday is Easter Monday, so the festival is a week later
+    # 2028 and 2033: the third Monday is Easter Monday, so a week later; 2030: it is the
+    # Monday of Holy Week, so a week earlier
     assert dates.sechselaeuten(year) == date(year, *expected)
-    assert dates.sechselaeuten(2025) == date(2025, 4, 28)
+
+
+@pytest.mark.parametrize(
+    ("year", "expected"),
+    [(2014, (4, 28)), (2019, (4, 8)), (2022, (4, 25)), (2025, (4, 28))],
+)
+def test_sechselaeuten_past_dates(year, expected):
+    assert dates.sechselaeuten(year) == date(year, *expected)
 
 
 def test_sechselaeuten_override():
