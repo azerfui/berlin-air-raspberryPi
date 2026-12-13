@@ -31,6 +31,14 @@ SMALL = 10  # altitudes, secondary lines, footer
 TINY = 9  # radar labels, badge digits
 TRACKING = 1  # extra letter-spacing for uppercase labels
 
+# Header: the clock sits at the right edge, a live dot to its left, and the title or a
+# greeting (with an optional icon) fills the room that is left (see fit.py).
+LIVE_DOT_RADIUS = 3
+LIVE_DOT_GAP = 6  # between the dot and the clock
+HEADER_GAP = 12  # at least, between the title and the dot
+ICON_SIZE = 13  # a header icon is a square bitmap
+ICON_GAP = 5  # between an icon and its text
+
 _TITLE_CAP = 10  # cap height of B612 Bold at TITLE size
 _SMALL_CAP = 8  # cap height of B612 Regular at SMALL size
 

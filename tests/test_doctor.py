@@ -666,3 +666,11 @@ def test_command_help(capsys):
     assert "--offline" in out and "--config" in out and "WARN" in out
     assert main([]) == 0
     assert "doctor" in capsys.readouterr().out
+
+
+def test_config_check_fails_on_a_title_that_does_not_fit(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text('[display]\ntitle = "' + "W" * 40 + '"\n')
+    result, config = doctor.check_config(path)
+    assert result.status == "FAIL" and config is None
+    assert result.detail.startswith("display.title")

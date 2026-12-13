@@ -31,6 +31,8 @@ runways_in_use = true
 range_km = 60               # radius of the outer ring
 ring_step_km = 20           # spacing of the inner range rings
 trails = true               # dotted history trail behind each aircraft
+overhead_km = 2.5           # name an aircraft this close to the centre in the footer; 0 = off
+overhead_ceiling_m = 3000   # ... but only below this altitude, in metres
 
 [display]
 backend = "mock"            # "mock" writes PNGs, "waveshare" drives the e-paper panel
@@ -38,7 +40,9 @@ width = 400
 height = 300
 rotation = 0                # 0, 90, 180 or 270 — applied by the hardware backend
 output_dir = "previews"     # where the mock backend writes PNGs
-altitude_units = "aviation" # "aviation" (FL350 / 4500 ft) or "metric" (10 700 m)
+altitude_units = "aviation" # "aviation" (FL350 / 4500 ft, wind in KT) or "metric" (10 700 m, wind in KM/H)
+title = ""                  # header text; "" gives "<location.name> · LIVE AIR TRAFFIC"
+language = "en"             # "en" or "de" (Swiss spelling, ss not ß); aviation words stay English
 
 [update]
 interval_s = 60             # seconds between data fetches / display refreshes
@@ -61,6 +65,8 @@ arrival_max_altitude_ft = 10000   # arrivals: descending (or very low) below thi
 departure_max_altitude_ft = 15000 # departures: climbing below this
 min_vertical_rate_fpm = 300       # slower climbs and descents count as level flight
 max_track_offset_deg = 75         # how far the track may stray from the line to / from the airport
+rotate = false                    # give the rows that are not pinned to other aircraft in turn
+rotate_every_s = 120              # how often they change; a multiple of update.interval_s
 
 [ranking.weights]
 # Points added to the score; emergencies always come first, LADD/PIA aircraft never appear.
@@ -100,3 +106,40 @@ max_age_s = 5400            # an observation older than this is not shown
 # only the airline code is sent.
 enabled = true
 cache_dir = "cache/routes"  # relative to the working directory; must be writable
+
+# Printed in the user manual (scripts/render-manual.py): whom to ask when something is wrong.
+# [manual]
+# contact = "Ask Sam"
+
+[personal]
+name = ""                   # who the screen is for; {name} in the texts below stands for it
+
+[days]
+# Special days: a greeting in the header on the day, with a small picture, instead of the title.
+calendars = []              # any of "swiss", "zurich", "seasons", "aviation"
+sechselaeuten = []          # ["2027-04-19"]: the date to use, in years the computed one is wrong
+
+# Your own days. A date is "MM-DD" every year, or "YYYY-MM-DD" once. The icon is one of
+# tree, cake, heart, rings, star, egg, swiss, candle, sun, moon, clock, plane, bell, gift, balloon.
+# [[days.personal]]
+# date = "05-17"
+# text = "Happy birthday, {name}"
+# icon = "cake"
+
+# A countdown, shown from start until the day before target; {days} is the days left.
+# [[days.countdowns]]
+# start = "2026-12-01"
+# target = "2026-12-31"
+# text = "{days} days to the party"
+# text_one = "One day to the party"   # optional: the last day
+# icon = "star"
+
+# A boarding pass shown for a while when the system starts, then the radar.
+# [welcome]
+# passenger = "{name}"
+# origin = "ZRH"
+# destination = "WINTERTHUR"
+# gate = "1"
+# message = "Enjoy watching the planes"
+# signed = "SAM"
+# duration_s = 120

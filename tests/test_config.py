@@ -1,11 +1,23 @@
 import json
+import re
 from pathlib import Path
 from zoneinfo import ZoneInfoNotFoundError
 
 import pytest
 
 from zurich_air import config
-from zurich_air.config import Config, ConfigError, LocationConfig, load_config
+from zurich_air.config import (
+    Config,
+    ConfigError,
+    Countdown,
+    DaysConfig,
+    LocationConfig,
+    ManualConfig,
+    PersonalConfig,
+    PersonalDay,
+    WelcomeConfig,
+    load_config,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -243,3 +255,150 @@ def test_invalid_icao_code_is_named(tmp_path):
     path.write_text('[airport]\nicao = "ZRH"\n')
     with pytest.raises(ConfigError, match=r"airport\.icao must be a four-character ICAO code"):
         load_config(path)
+
+
+def test_new_defaults_keep_todays_screen():
+    cfg = Config()
+    assert (cfg.display.title, cfg.display.language) == ("", "en")
+    assert (cfg.radar.overhead_km, cfg.radar.overhead_ceiling_m) == (2.5, 3000.0)
+    assert (cfg.ranking.rotate, cfg.ranking.rotate_every_s) == (False, 120.0)
+    assert cfg.personal == PersonalConfig() and cfg.days == DaysConfig()
+    assert cfg.manual == ManualConfig() and cfg.manual.contact == ""
+    assert cfg.welcome is None
+
+
+PERSONAL = """
+[personal]
+name = "Alex"
+[days]
+calendars = ["swiss", "seasons"]
+[[days.personal]]
+date = "05-17"
+text = "Happy birthday, {name}"
+icon = "cake"
+[[days.personal]]
+date = "2026-12-24"
+text = "Welcome home"
+[[days.countdowns]]
+start = "2026-12-01"
+target = "2026-12-31"
+text = "{days} days to the party"
+text_one = "One day to the party"
+[welcome]
+passenger = "{name}"
+destination = "WINTERTHUR"
+message = "Enjoy watching the planes"
+signed = "SAM"
+"""
+
+
+def test_personal_days_countdowns_and_welcome_load(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(PERSONAL)
+    cfg = load_config(path)
+    assert cfg.days.calendars == ("swiss", "seasons")
+    assert cfg.days.personal == (
+        PersonalDay("05-17", "Happy birthday, {name}", "cake"),
+        PersonalDay("2026-12-24", "Welcome home", "star"),
+    )
+    assert cfg.days.countdowns == (
+        Countdown("2026-12-01", "2026-12-31", "{days} days to the party", "One day to the party"),
+    )
+    assert cfg.welcome == WelcomeConfig(
+        passenger="{name}",
+        destination="WINTERTHUR",
+        message="Enjoy watching the planes",
+        signed="SAM",
+    )
+
+
+def test_manual_contact_loads(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text('[manual]\ncontact = "Ask Sam"\n')
+    assert load_config(path).manual == ManualConfig(contact="Ask Sam")
+
+
+def test_unquoted_toml_dates_are_accepted(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(
+        '[[days.countdowns]]\nstart = 2026-12-01\ntarget = 2026-12-31\ntext = "{days} TO GO"\n'
+    )
+    assert load_config(path).days.countdowns[0].start == "2026-12-01"
+
+
+def test_rotation_interval_is_only_checked_when_rotating(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text("[ranking]\nrotate_every_s = 90\n")
+    assert load_config(path).ranking.rotate_every_s == 90.0
+
+
+@pytest.mark.parametrize(
+    ("toml", "key"),
+    [
+        ('[display]\nlanguage = "fr"\n', "display.language"),
+        ('[display]\ntitle = "' + "W" * 40 + '"\n', "display.title"),
+        ('[location]\nname = "' + "W" * 30 + '"\n', "location.name"),
+        ("[radar]\noverhead_km = -1\n", "radar.overhead_km"),
+        ("[radar]\noverhead_ceiling_m = 0\n", "radar.overhead_ceiling_m"),
+        ("[ranking]\nrotate = true\nrotate_every_s = 90\n", "ranking.rotate_every_s"),
+        ('[days]\ncalendars = ["mars"]\n', "days.calendars"),
+        ('[days]\ncalendars = ["swiss", "swiss"]\n', "days.calendars"),
+        ('[days]\nsechselaeuten = ["2027-13-01"]\n', "days.sechselaeuten"),
+        ('[[days.personal]]\ndate = "13-05"\ntext = "X"\n', "days.personal[1].date"),
+        ('[[days.personal]]\ntext = "X"\n', "days.personal[1].date"),
+        ('[[days.personal]]\ndate = "05-17"\ntext = ""\n', "days.personal[1].text"),
+        (
+            '[[days.personal]]\ndate = "05-17"\ntext = "HI {name}"\n',
+            "days.personal[1].text",
+        ),  # personal.name unset
+        (
+            '[personal]\nname = "Alex"\n[[days.personal]]\ndate = "05-17"\ntext = "HI {nmae}"\n',
+            "days.personal[1].text",
+        ),
+        (
+            '[[days.personal]]\ndate = "05-17"\ntext = "HI"\nicon = "unicorn"\n',
+            "days.personal[1].icon",
+        ),
+        (
+            '[[days.personal]]\ndate = "05-17"\ntext = "' + "W" * 30 + '"\n',
+            "days.personal[1].text",
+        ),
+        ('[[days.personal]]\ndate = "05-17"\ntext = "HI"\nwhen = "x"\n', "days.personal[1].when"),
+        (
+            '[[days.countdowns]]\nstart = "2027-06-12"\ntarget = "2026-12-24"\n'
+            'text = "{days} TO GO"\n',
+            "days.countdowns[1]",
+        ),
+        (
+            '[[days.countdowns]]\nstart = "2026-12-24"\ntarget = "2027-06-12"\ntext = "SOON"\n',
+            "days.countdowns[1].text",
+        ),
+        ('[welcome]\nmessage = "Hi"\n', "welcome.passenger"),
+        ('[welcome]\npassenger = "ALEX"\nduration_s = 5\n', "welcome.duration_s"),
+        ('[welcome]\npassenger = "{name}"\n', "welcome.passenger"),  # personal.name unset
+    ],
+)
+def test_invalid_personal_settings_name_the_key(tmp_path, toml, key):
+    path = tmp_path / "config.toml"
+    path.write_text(toml)
+    with pytest.raises(ConfigError, match=re.escape(key)):
+        load_config(path)
+
+
+def test_example_config_shows_every_new_setting():
+    text = (ROOT / "config.example.toml").read_text()
+    for snippet in (
+        "title =",
+        "language =",
+        "overhead_km =",
+        "overhead_ceiling_m =",
+        "rotate =",
+        "rotate_every_s =",
+        "[personal]",
+        "[days]",
+        "# [[days.personal]]",
+        "# [[days.countdowns]]",
+        "# [welcome]",
+        "[manual]",
+    ):
+        assert snippet in text, snippet

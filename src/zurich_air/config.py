@@ -7,8 +7,11 @@ working Zürich setup. Unknown keys are rejected to catch typos early.
 from __future__ import annotations
 
 import dataclasses
+import datetime
 import re
+import string
 import tomllib
+import types
 import typing
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,6 +31,16 @@ ZRH_RUNWAYS: tuple[tuple[float, float, float, float], ...] = (
 
 # Traffic data sources that ``provider.sources`` may name (see data/provider.py).
 SOURCE_NAMES: tuple[str, ...] = ("adsb_fi", "adsb_lol")
+
+# Languages of the screen text, and the built-in calendars of special days.
+LANGUAGES: tuple[str, ...] = ("en", "de")
+CALENDAR_NAMES: tuple[str, ...] = ("swiss", "zurich", "seasons", "aviation")
+
+# Pictures that a special day or countdown may show beside its text in the header.
+ICON_NAMES: tuple[str, ...] = (
+    "tree", "cake", "heart", "rings", "star", "egg", "swiss", "candle",
+    "sun", "moon", "clock", "plane", "bell", "gift", "balloon",
+)  # fmt: skip
 
 # An ICAO location indicator such as "LSZH" (in any case).
 ICAO_CODE = re.compile(r"[A-Za-z0-9]{4}")
@@ -62,6 +75,8 @@ class RadarConfig:
     range_km: float = 60.0
     ring_step_km: float = 20.0
     trails: bool = True
+    overhead_km: float = 2.5  # name an aircraft this close to the centre; 0 turns the line off
+    overhead_ceiling_m: float = 3000.0  # ... and below this altitude
 
 
 @dataclass(frozen=True)
@@ -71,7 +86,9 @@ class DisplayConfig:
     height: int = 300
     rotation: int = 0  # degrees, applied by hardware backends only
     output_dir: str = "previews"
-    altitude_units: str = "aviation"  # "aviation" (FL / ft) or "metric" (m)
+    altitude_units: str = "aviation"  # "aviation" (FL / ft, kt) or "metric" (m, km/h)
+    title: str = ""  # header text; "" = "{location.name} · LIVE AIR TRAFFIC"
+    language: str = "en"  # "en" or "de" (Swiss spelling); aviation words stay English
 
 
 @dataclass(frozen=True)
@@ -121,6 +138,8 @@ class RankingConfig:
     min_vertical_rate_fpm: int = 300  # slower climbs and descents count as level flight
     max_track_offset_deg: float = 75.0  # track vs. the direct line to / from the airport
     weights: RankingWeights = field(default_factory=RankingWeights)
+    rotate: bool = False  # give the rows that are not pinned to others in turn
+    rotate_every_s: float = 120.0  # a multiple of update.interval_s
 
 
 @dataclass(frozen=True)
@@ -148,6 +167,59 @@ class RoutesConfig:
 
 
 @dataclass(frozen=True)
+class PersonalConfig:
+    """Who the screen is for; ``{name}`` in greetings and the welcome card stands for it."""
+
+    name: str = ""
+
+
+@dataclass(frozen=True)
+class PersonalDay:
+    """A yearly (``"MM-DD"``) or one-off (``"YYYY-MM-DD"``) day with its own header text."""
+
+    date: str = ""
+    text: str = ""
+    icon: str = "star"
+
+
+@dataclass(frozen=True)
+class Countdown:
+    """A header text with the days left until *target*, shown from *start* on."""
+
+    start: str = ""
+    target: str = ""
+    text: str = ""  # must contain {days}
+    text_one: str = ""  # for the last day; "" = use text
+    icon: str = "star"
+
+
+@dataclass(frozen=True)
+class DaysConfig:
+    calendars: tuple[str, ...] = ()  # names from CALENDAR_NAMES
+    sechselaeuten: tuple[str, ...] = ()  # "YYYY-MM-DD" overrides of the computed date
+    personal: tuple[PersonalDay, ...] = ()
+    countdowns: tuple[Countdown, ...] = ()
+
+
+@dataclass(frozen=True)
+class WelcomeConfig:
+    """The card shown for a while when the system starts (a boarding pass)."""
+
+    passenger: str = ""
+    origin: str = ""
+    destination: str = ""
+    gate: str = "1"
+    message: str = ""
+    signed: str = ""
+    duration_s: float = 120.0
+
+
+@dataclass(frozen=True)
+class ManualConfig:
+    contact: str = ""  # a line for the printed manual: whom to ask when something is wrong
+
+
+@dataclass(frozen=True)
 class Config:
     location: LocationConfig = field(default_factory=LocationConfig)
     airport: AirportConfig = field(default_factory=AirportConfig)
@@ -159,6 +231,10 @@ class Config:
     provider: ProviderConfig = field(default_factory=ProviderConfig)
     weather: WeatherConfig = field(default_factory=WeatherConfig)
     routes: RoutesConfig = field(default_factory=RoutesConfig)
+    personal: PersonalConfig = field(default_factory=PersonalConfig)
+    days: DaysConfig = field(default_factory=DaysConfig)
+    manual: ManualConfig = field(default_factory=ManualConfig)
+    welcome: WelcomeConfig | None = None
 
     def __post_init__(self) -> None:
         _validate(self)
@@ -195,12 +271,21 @@ def _build(cls: type, data: dict[str, Any], prefix: str) -> Any:
 
     kwargs: dict[str, Any] = {}
     for name, value in data.items():
-        hint = hints[name]
+        hint = _unwrap_optional(hints[name])
         if dataclasses.is_dataclass(hint):
             kwargs[name] = _build(hint, value, f"{prefix}{name}.")
         else:
             kwargs[name] = _coerce(value, hint, prefix + name)
     return cls(**kwargs)
+
+
+def _unwrap_optional(hint: Any) -> Any:
+    """``X`` for ``X | None``, so an optional table is built like any other."""
+    if typing.get_origin(hint) in (typing.Union, types.UnionType):
+        args = [a for a in typing.get_args(hint) if a is not type(None)]
+        if len(args) == 1:
+            return args[0]
+    return hint
 
 
 def _coerce(value: Any, hint: Any, key: str) -> Any:
@@ -209,7 +294,20 @@ def _coerce(value: Any, hint: Any, key: str) -> Any:
         if not isinstance(value, list):
             raise ConfigError(f"{key} must be an array")
         inner = typing.get_args(hint)[0]
+        if dataclasses.is_dataclass(inner):  # an array of tables, named 1-based in errors
+            tables = []
+            for i, entry in enumerate(value, 1):
+                if not isinstance(entry, dict):
+                    raise ConfigError(f"{key}[{i}] must be a table")
+                tables.append(_build(inner, entry, f"{key}[{i}]."))
+            return tuple(tables)
         return tuple(_coerce(v, inner, key) for v in value)
+    if (
+        hint is str
+        and isinstance(value, datetime.date)
+        and not isinstance(value, datetime.datetime)
+    ):
+        return value.isoformat()  # an unquoted TOML date such as 2027-06-12
     if hint is float and isinstance(value, int) and not isinstance(value, bool):
         return float(value)
     if not isinstance(value, hint) or (hint is not bool and isinstance(value, bool)):
@@ -223,10 +321,16 @@ def _validate(cfg: Config) -> None:
     _validate_timezone(cfg.location.timezone)
     if cfg.radar.range_km <= 0 or cfg.radar.ring_step_km <= 0:
         raise ConfigError("radar.range_km and radar.ring_step_km must be positive")
+    if cfg.radar.overhead_km < 0:
+        raise ConfigError("radar.overhead_km must not be negative (0 turns the line off)")
+    if cfg.radar.overhead_ceiling_m <= 0:
+        raise ConfigError("radar.overhead_ceiling_m must be positive")
     if cfg.display.backend not in {"mock", "waveshare"}:
         raise ConfigError("display.backend must be 'mock' or 'waveshare'")
     if cfg.display.rotation not in {0, 90, 180, 270}:
         raise ConfigError("display.rotation must be one of 0, 90, 180, 270")
+    if cfg.display.language not in LANGUAGES:
+        raise ConfigError(f"display.language must be one of {', '.join(LANGUAGES)}")
     if cfg.display.altitude_units not in {"aviation", "metric"}:
         raise ConfigError("display.altitude_units must be 'aviation' or 'metric'")
     if not 0 <= cfg.aircraft.featured <= 6:
@@ -263,9 +367,147 @@ def _validate(cfg: Config) -> None:
             f"got {cfg.airport.icao!r}"
         )
     _validate_ranking(cfg.ranking)
+    if cfg.ranking.rotate:
+        _validate_rotation(cfg.ranking.rotate_every_s, cfg.update.interval_s)
     _validate_weather(cfg.weather)
     if not cfg.routes.cache_dir.strip():
         raise ConfigError("routes.cache_dir must not be empty")
+    _validate_days(cfg)
+    if cfg.welcome is not None:
+        _validate_welcome(cfg.welcome, cfg.personal.name)
+    from zurich_air.rendering import fit  # here: fit measures text, and imports this module
+
+    for key, problem in fit.problems(cfg):
+        raise ConfigError(f"{key}: {problem}")
+
+
+def _validate_rotation(every_s: float, interval_s: float) -> None:
+    steps = every_s / interval_s
+    if steps < 1 or abs(steps - round(steps)) > 1e-9:
+        raise ConfigError(
+            f"ranking.rotate_every_s ({every_s:g} s) must be a whole multiple of "
+            f"update.interval_s ({interval_s:g} s), at least one"
+        )
+
+
+def parse_day(text: str) -> tuple[int | None, int, int]:
+    """``"MM-DD"`` as ``(None, month, day)``, ``"YYYY-MM-DD"`` as ``(year, month, day)``.
+
+    ``"02-29"`` is allowed (a yearly day). Raises ``ValueError`` for anything else.
+    """
+    match = _DAY.fullmatch(text)
+    if match is None:
+        raise ValueError(f"{text!r} is not a date")
+    year = int(match["year"]) if match["year"] else None
+    month, day = int(match["month"]), int(match["day"])
+    try:
+        datetime.date(year or 2000, month, day)  # 2000 is a leap year
+    except ValueError:
+        raise ValueError(f"{text!r} is not a date") from None
+    return year, month, day
+
+
+_DAY = re.compile(r"(?:(?P<year>\d{4})-)?(?P<month>\d{2})-(?P<day>\d{2})")
+_DAY_HINT = 'use "MM-DD" or "YYYY-MM-DD"'
+
+
+def placeholders(text: str) -> set[str]:
+    """The ``{field}`` names in *text*; ``ValueError`` for unbalanced braces."""
+    return {field for _, field, _, _ in string.Formatter().parse(text) if field is not None}
+
+
+def _check_text(key: str, text: str, allowed: set[str], name: str) -> None:
+    """*text* uses only the *allowed* placeholders, and ``{name}`` only when a name is set."""
+    try:
+        found = placeholders(text)
+    except ValueError as exc:
+        raise ConfigError(f"{key}: {exc}") from None
+    unknown = sorted(found - allowed)
+    if unknown:
+        use = ", ".join("{" + a + "}" for a in sorted(allowed)) or "no placeholders"
+        raise ConfigError(f"{key}: unknown placeholder {{{unknown[0]}}}; this text may use {use}")
+    if "name" in found and not name:
+        raise ConfigError(f"{key} uses {{name}}, but personal.name is not set")
+
+
+def _validate_icon(key: str, icon: str) -> None:
+    if icon not in ICON_NAMES:
+        raise ConfigError(f"{key}: unknown icon {icon!r}; choose from {', '.join(ICON_NAMES)}")
+
+
+def _validate_days(cfg: Config) -> None:
+    days, name = cfg.days, cfg.personal.name
+    unknown = [c for c in days.calendars if c not in CALENDAR_NAMES]
+    if unknown:
+        raise ConfigError(
+            f"days.calendars: unknown calendar(s) {', '.join(unknown)}; "
+            f"choose from {', '.join(CALENDAR_NAMES)}"
+        )
+    if len(set(days.calendars)) != len(days.calendars):
+        raise ConfigError("days.calendars must not repeat a calendar")
+    years: set[int] = set()
+    for entry in days.sechselaeuten:
+        try:
+            year, _, _ = parse_day(entry)
+        except ValueError:
+            year = None
+        if year is None:
+            raise ConfigError(f'days.sechselaeuten: {entry!r} is not a date; use "YYYY-MM-DD"')
+        if year in years:
+            raise ConfigError(f"days.sechselaeuten: more than one date for {year}")
+        years.add(year)
+    for i, day in enumerate(days.personal, 1):
+        key = f"days.personal[{i}]"
+        if not day.date:
+            raise ConfigError(f"{key}.date: missing; {_DAY_HINT}")
+        try:
+            parse_day(day.date)
+        except ValueError:
+            raise ConfigError(f"{key}.date: {day.date!r} is not a date; {_DAY_HINT}") from None
+        if not day.text.strip():
+            raise ConfigError(f"{key}.text: must not be empty")
+        _check_text(f"{key}.text", day.text, {"name"}, name)
+        _validate_icon(f"{key}.icon", day.icon)
+    for i, countdown in enumerate(days.countdowns, 1):
+        _validate_countdown(f"days.countdowns[{i}]", countdown, name)
+
+
+def _validate_countdown(key: str, countdown: Countdown, name: str) -> None:
+    dates = []
+    for field_name in ("start", "target"):
+        value = getattr(countdown, field_name)
+        try:
+            year, month, day = parse_day(value)
+            if year is None:
+                raise ValueError(value)
+            dates.append(datetime.date(year, month, day))
+        except ValueError:
+            raise ConfigError(
+                f'{key}.{field_name}: {value!r} is not a full date; use "YYYY-MM-DD"'
+            ) from None
+    if dates[0] >= dates[1]:
+        raise ConfigError(f"{key}: start must be before target")
+    if "days" not in _placeholders_or_none(countdown.text):
+        raise ConfigError(f"{key}.text: must contain {{days}}, the number of days left")
+    _check_text(f"{key}.text", countdown.text, {"days", "name"}, name)
+    _check_text(f"{key}.text_one", countdown.text_one, {"name"}, name)
+    _validate_icon(f"{key}.icon", countdown.icon)
+
+
+def _placeholders_or_none(text: str) -> set[str]:
+    try:
+        return placeholders(text)
+    except ValueError:
+        return set()  # _check_text reports the braces
+
+
+def _validate_welcome(welcome: WelcomeConfig, name: str) -> None:
+    for field_name in ("passenger", "origin", "destination", "gate", "message", "signed"):
+        _check_text(f"welcome.{field_name}", getattr(welcome, field_name), {"name"}, name)
+    if not welcome.passenger.strip():
+        raise ConfigError("welcome.passenger must not be empty")
+    if not 10 <= welcome.duration_s <= 3600:
+        raise ConfigError("welcome.duration_s must be between 10 and 3600 seconds")
 
 
 def _validate_timezone(name: str) -> None:

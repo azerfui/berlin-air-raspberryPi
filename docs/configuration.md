@@ -12,7 +12,9 @@ short comment; the test suite checks that it matches the built-in defaults in
   [`[radar]`](#radar) · [`[display]`](#display) · [`[update]`](#update) ·
   [`[aircraft]`](#aircraft) · [`[ranking]`](#ranking) ·
   [`[ranking.weights]`](#rankingweights) · [`[provider]`](#provider) ·
-  [`[weather]`](#weather) · [`[routes]`](#routes)
+  [`[weather]`](#weather) · [`[routes]`](#routes) · [`[personal]`](#personal) ·
+  [`[days]`](#days) · [`[[days.personal]]`](#dayspersonal) · [`[[days.countdowns]]`](#dayscountdowns) · [`[welcome]`](#welcome) ·
+  [`[manual]`](#manual)
 - [The adsb.lol API key](#the-adsblol-api-key)
 - [Recipes](#recipes)
 
@@ -71,7 +73,7 @@ The radar centre and the place named in the header.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `name` | `"Zurich"` | Shown uppercased in the header: `ZURICH · LIVE AIR TRAFFIC`. The header does not shorten it, so keep it short. |
+| `name` | `"Zurich"` | Shown uppercased in the header: `ZURICH · LIVE AIR TRAFFIC`. It must fit beside the clock together with `LIVE AIR TRAFFIC` (see [The header](#the-header-and-what-fits)); a name that is too long stops the program at start with a message that names `location.name` and the widths. Set `display.title` to replace the whole text. |
 | `latitude` | `47.3769` | Radar centre, degrees north (−90 to 90). |
 | `longitude` | `8.5417` | Radar centre, degrees east (−180 to 180). |
 | `timezone` | `"Europe/Zurich"` | An IANA time zone name. Used for the clock in the header, the time in `NO DATA SINCE`, and the quiet hours. A name the system does not know is rejected when the file is loaded: `location.timezone: unknown time zone 'Europe/Zurch'`. |
@@ -98,6 +100,8 @@ runways in use and routes.
 | `range_km` | `60.0` | Radius of the outer ring in km. Aircraft farther from the centre are not shown; data is fetched for 10 km more. Must be positive. |
 | `ring_step_km` | `20.0` | Spacing of the dotted inner range rings in km. Must be positive. |
 | `trails` | `true` | Draw a dotted history trail behind each aircraft. |
+| `overhead_km` | `2.5` | An aircraft this close to the radar centre, and below `overhead_ceiling_m`, is named in the footer ("overhead"). Aircraft that opted out of tracking (LADD) or use a privacy address (PIA) are never named. `0` turns the line off. Must not be negative. |
+| `overhead_ceiling_m` | `3000.0` | The altitude in metres below which an aircraft counts as overhead. Must be positive. |
 
 ### `[display]`
 
@@ -108,7 +112,22 @@ runways in use and routes.
 | `height` | `300` | Frame height in pixels. |
 | `rotation` | `0` | `0`, `90`, `180` or `270` degrees. To be applied by the hardware backend; the mock display ignores it. |
 | `output_dir` | `"previews"` | Where the mock display and `preview` write PNG files. |
-| `altitude_units` | `"aviation"` | `"aviation"`: flight levels from 7000 ft (the Swiss transition altitude), feet below (`FL350`, `4500 FT`). `"metric"`: metres, rounded to 10 m (`10 360 M`). |
+| `altitude_units` | `"aviation"` | `"aviation"`: flight levels from 7000 ft (the Swiss transition altitude), feet below (`FL350`, `4500 FT`), wind in knots. `"metric"`: metres, rounded to 10 m (`10 360 M`), and wind in km/h (`KM/H`). |
+| `title` | `""` | The header text, shown upper case. `""` gives `<location.name> · LIVE AIR TRAFFIC`. It must fit beside the clock (see [The header](#the-header-and-what-fits)); one that does not stops the program at start with a message that starts with `display.title`. |
+| `language` | `"en"` | `"en"` or `"de"`. The words on the screen that are not aviation vocabulary follow it; German uses Swiss spelling (`ss`, never `ß`). Callsigns, `ARR`/`DEP`, `LDG`/`DEP`, units, `FL`, `GND`, `QNH` and the like stay English. |
+
+#### The header and what fits
+
+The header holds the title on the left and, on the right, the live dot and the clock. A
+text fits when it is no wider than the room beside them: 313 px on the 400 px panel (the
+width minus the margins, the widest clock `HH:MM`, the dot and a gap). Texts with an icon
+(special days, countdowns) lose another 18 px to the icon and the space after it. The
+header never shortens or clips a text: an over-long `location.name`, `display.title`,
+greeting or countdown stops the program at start with a message that starts with the key
+and gives both widths, for example `display.title: 'WWWW…' is 480 px wide; the header has
+room for 313 px beside the clock`. `zurich-air doctor` reports it as a FAIL. As a guide,
+`ZURICH · LIVE AIR TRAFFIC` is 188 px; a countdown is measured at its largest number of
+days.
 
 ### `[update]`
 
@@ -144,6 +163,8 @@ altitude, vertical rate and track; see
 | `departure_max_altitude_ft` | `15000` | Departures: climbing at or below this altitude. Must be positive. |
 | `min_vertical_rate_fpm` | `300` | Slower climbs and descents count as level flight. Must be positive. |
 | `max_track_offset_deg` | `75.0` | How far the track may stray from the direct line to (arrivals) or from (departures) the airport. Greater than 0, at most 90. |
+| `rotate` | `false` | Give the rows that are not pinned to other aircraft in turn, so that a quiet sky shows more than the same five. Pinned, and never rotated out: emergencies, notable types, helicopters, rescue, military and vintage aircraft. The remaining rows go to the other identified aircraft, the one shown least recently first. |
+| `rotate_every_s` | `120.0` | How often the rotating rows change. Only checked when `rotate` is on: at least `update.interval_s`, and a whole multiple of it. |
 
 ### `[ranking.weights]`
 
@@ -206,6 +227,100 @@ a single route file. See
 | --- | --- | --- |
 | `enabled` | `true` | Look up and show routes. |
 | `cache_dir` | `"cache/routes"` | Where the downloaded route files are kept, relative to the working directory. Must be writable (the service's install directory is); `zurich-air doctor` checks it. Not empty. |
+
+### `[personal]`
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `name` | `""` | Who the screen is for. `{name}` in a personal day, a countdown or the welcome card is replaced by it. A text that uses `{name}` while this is empty is rejected: `days.personal[1].text uses {name}, but personal.name is not set`. |
+
+### `[days]`
+
+Special days: on the day, the header shows a greeting with a small picture instead of the
+title. Nothing is on by default.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `calendars` | `[]` | Built-in calendars, any of `"swiss"`, `"zurich"`, `"seasons"`, `"aviation"`; none twice. See the table below. |
+| `sechselaeuten` | `[]` | `"YYYY-MM-DD"` dates for Sechseläuten (Zürich calendar), for years in which the computed date is wrong, at most one per year. |
+
+The built-in days, and the rule for each date. In the header the text is upper case; the
+German text is shown with `display.language = "de"`.
+
+| Calendar | Date | Icon | English | German |
+| --- | --- | --- | --- | --- |
+| `swiss` | 24 December | tree | HAPPY CHRISTMAS EVE | SCHÖNEN HEILIGABEND |
+| `swiss` | 25 December | tree | MERRY CHRISTMAS | FROHE WEIHNACHTEN |
+| `swiss` | 26 December | tree | HAPPY ST STEPHEN'S DAY | SCHÖNEN STEPHANSTAG |
+| `swiss` | 31 December | bell | HAPPY NEW YEAR'S EVE | GUTEN RUTSCH INS NEUE JAHR |
+| `swiss` | 1 January | star | HAPPY NEW YEAR | GUTES NEUES JAHR |
+| `swiss` | Easter Sunday (Gregorian computus) | egg | HAPPY EASTER | FROHE OSTERN |
+| `swiss` | Easter Monday | egg | HAPPY EASTER MONDAY | SCHÖNEN OSTERMONTAG |
+| `swiss` | First Sunday of June | heart | HAPPY FATHER'S DAY | ALLES GUTE ZUM VATERTAG |
+| `swiss` | 1 August | swiss | HAPPY SWISS NATIONAL DAY | ALLES GUTE ZUM NATIONALFEIERTAG |
+| `zurich` | Sechseläuten: the third Monday of April, or the date in `days.sechselaeuten` | bell | HAPPY SECHSELÄUTEN | SCHÖNES SECHSELÄUTEN |
+| `zurich` | 6 December | star | HAPPY ST NICHOLAS DAY | SCHÖNEN SAMICHLAUSTAG |
+| `zurich` | The four Sundays of Advent (the fourth is the last Sunday before 25 December) | candle | FIRST / SECOND / THIRD / FOURTH SUNDAY OF ADVENT | ERSTER / ZWEITER / DRITTER / VIERTER ADVENT |
+| `seasons` | The day the clocks go forward (from the time zone's rules) | clock | SUMMER TIME BEGINS | BEGINN DER SOMMERZEIT |
+| `seasons` | The day the clocks go back | clock | SUMMER TIME ENDS | ENDE DER SOMMERZEIT |
+| `seasons` | June solstice (astronomical, local date) | sun | LONGEST DAY OF THE YEAR | LÄNGSTER TAG DES JAHRES |
+| `seasons` | December solstice | moon | SHORTEST DAY OF THE YEAR | KÜRZESTER TAG DES JAHRES |
+| `aviation` | Anniversaries from the bundled list; the text names the year | plane and others | English only | English only |
+
+South of the equator (`location.latitude` below 0) the two solstice rows swap their text
+and icon. The `seasons` clock changes follow `location.timezone`, so a zone without
+daylight saving time has none. Aviation anniversaries stay English in both languages. When
+several things fall on the same day, the header shows them in turn.
+
+### `[[days.personal]]`
+
+Your own days, one table per day.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `date` | required | `"MM-DD"` for every year (`"02-29"` is shown on 28 February in other years), or `"YYYY-MM-DD"` for one day only. Unquoted TOML dates are accepted. |
+| `text` | required | The header text, shown upper case. May use `{name}`. Must fit beside the clock together with its icon. |
+| `icon` | `"star"` | The picture beside it: `tree`, `cake`, `heart`, `rings`, `star`, `egg`, `swiss`, `candle`, `sun`, `moon`, `clock`, `plane`, `bell`, `gift` or `balloon`. |
+
+Errors name the entry, counted from 1: `days.personal[1].date: missing; use "MM-DD" or "YYYY-MM-DD"`.
+
+### `[[days.countdowns]]`
+
+A counter in the header from `start` until the day before `target`.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `start` | required | First day shown, `"YYYY-MM-DD"`; must be before `target`. |
+| `target` | required | The day counted down to, `"YYYY-MM-DD"`. |
+| `text` | required | Header text; must contain `{days}`, the days left. May use `{name}`. Measured at its longest, on the first day. |
+| `text_one` | `""` | Used when one day is left. May use `{name}`. |
+| `icon` | `"star"` | As for personal days. |
+
+### `[welcome]`
+
+A boarding-pass card that replaces the radar when the system has just been started (it
+has been up for less than 5 minutes), for `duration_s` seconds, and then the radar takes
+over. It is not shown at all without this table. The card shows the date only once the
+clock has synchronised, since a Raspberry Pi has no clock of its own and would otherwise
+print the time it was last switched off.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `passenger` | required | The name on the card; may use `{name}`. |
+| `origin` | `""` | Where from. |
+| `destination` | `""` | Where to, for example `"WINTERTHUR"`. |
+| `gate` | `"1"` | The gate. |
+| `message` | `""` | A line of text on the card. |
+| `signed` | `""` | A signature below the message. |
+| `duration_s` | `120.0` | Seconds the card stays: 10 to 3600. |
+
+Every text may use `{name}` only.
+
+### `[manual]`
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `contact` | `""` | A line for the printed user manual (`scripts/render-manual.py`) saying whom to ask when something is wrong. Empty leaves it out. |
 
 ## The adsb.lol API key
 
@@ -270,8 +385,10 @@ runways = []                # [] draws a generic airport marker
   layout, add one `[lat1, lon1, lat2, lon2]` array per runway with the coordinates of its
   two thresholds. The glyph is only 9 px in radius: the directions and the shape of the
   layout show, metre-level accuracy does not.
-- **The header** does not shorten `name`. A name of up to about 17 characters fits beside
-  the clock; check a longer one in a preview.
+- **The header** must hold the name beside the clock. `<NAME> · LIVE AIR TRAFFIC` fits
+  up to about 17 letters (12 of the widest, such as W); for a longer name, set `display.title` to a shorter text. A name
+  that does not fit stops the program at start with a message that names the key
+  ([the header](#the-header-and-what-fits)).
 - **The elevation** matters more than it seems: it decides which slow, low reports count as
   parked aircraft and which level flights still count as arriving.
 - **Names in the flight list** come from tables in `src/zurich_air/data/reference.py`,
@@ -282,12 +399,49 @@ runways = []                # [] draws a generic airport marker
   will not appear on a radar centred elsewhere. Check the result with live data instead:
   `uv run zurich-air once --config config.toml`, then open `previews/latest.png`.
 
-### Show altitudes in metres
+### Metric units
 
 ```toml
 [display]
-altitude_units = "metric"   # 10 360 M instead of FL340
+altitude_units = "metric"   # 10 360 M instead of FL340, and the wind in KM/H
 ```
+
+### Make it yours
+
+A header text of your own, German, a birthday, a countdown and a welcome card (the names
+and dates here are samples):
+
+```toml
+[display]
+title = "Winterthur · live air traffic"
+language = "de"
+
+[personal]
+name = "Alex"
+
+[days]
+calendars = ["swiss", "seasons"]
+
+[[days.personal]]
+date = "05-17"
+text = "Happy birthday, {name}"
+icon = "cake"
+
+[[days.countdowns]]
+start = "2026-12-01"
+target = "2026-12-31"
+text = "{days} days to the party"
+text_one = "One day to the party"
+
+[welcome]
+passenger = "{name}"
+destination = "WINTERTHUR"
+message = "Enjoy watching the planes"
+signed = "SAM"
+```
+
+A text that is too wide stops the program at start, and `zurich-air doctor` names the key,
+so mistakes show up before the screen does.
 
 ### Rotate the picture
 
