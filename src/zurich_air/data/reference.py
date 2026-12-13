@@ -77,11 +77,11 @@ OPERATORS: dict[str, str] = {
 AIRCRAFT_TYPES: dict[str, str] = {
     # Historic
     "B17": "B-17",
-    "CONI": "Super Constellation",
+    "CONI": "Constellation",
     "DC3": "DC-3",
     "DC6": "DC-6",
     "HUNT": "Hunter",
-    "JU52": "Ju 52",
+    "JU52": "Ju-52",
     "P51": "P-51 Mustang",
     "SPIT": "Spitfire",
     "T6": "T-6 Texan",

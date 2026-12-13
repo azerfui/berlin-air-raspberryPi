@@ -209,3 +209,18 @@ def test_the_rotation_state_goes_in_and_comes_out(monkeypatch):
     last = picked[0]
     assert scene.rotation is sentinel and dict(scene.pinned) == {last: "notable"}
     assert [a.icao for a in scene.featured] == [last]
+
+
+def test_greeting_on_every_scene_and_overhead_only_when_live(monkeypatch):
+    greeting, overhead = object(), object()
+    monkeypatch.setattr(pipeline, "greeting", lambda config, now: greeting)
+    monkeypatch.setattr(pipeline, "overhead_aircraft", lambda aircraft, config: overhead)
+    late = T0 + timedelta(seconds=CONFIG.update.hide_after_s + 1)
+    stale = T0 + timedelta(seconds=CONFIG.update.stale_after_s + 1)
+    assert build_scene(None, None, CONFIG, T0).greeting is greeting  # never had data
+    hidden = build_scene(snapshot(), None, CONFIG, late, T0)
+    assert (hidden.status, hidden.greeting, hidden.overhead) == ("waiting", greeting, None)
+    old = build_scene(snapshot(), None, CONFIG, stale, T0)
+    assert (old.status, old.greeting, old.overhead) == ("stale", greeting, None)
+    live = build_scene(snapshot(), None, CONFIG, T0)
+    assert (live.status, live.greeting, live.overhead) == ("live", greeting, overhead)
