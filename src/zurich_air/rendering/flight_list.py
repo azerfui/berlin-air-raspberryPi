@@ -21,6 +21,7 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageDraw
 
+from zurich_air import i18n
 from zurich_air.config import Config
 from zurich_air.data.aircraft import Aircraft
 from zurich_air.processing.phase import Phase
@@ -64,12 +65,14 @@ def draw_flight_list(
     *phases* and *routes* are by ICAO address.
     """
     draw = ImageDraw.Draw(image)
+    language = config.display.language
     if waiting:
-        _draw_note(draw, box, "WAITING FOR DATA")
+        _draw_note(draw, box, i18n.text("waiting_for_data", language))
         return
     if not featured:
-        within = f"within {formatting.distance(config.radar.range_km).lower()}"
-        _draw_note(draw, box, "NO AIRCRAFT", within)
+        distance = formatting.distance(config.radar.range_km).lower()
+        within = i18n.text("within", language, distance=distance)
+        _draw_note(draw, box, i18n.text("no_aircraft", language), within)
         return
     phases, routes = phases or {}, routes or {}
     cap = cap_height(font(CALLSIGN, bold=True))

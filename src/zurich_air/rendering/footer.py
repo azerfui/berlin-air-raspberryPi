@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from PIL import ImageDraw
 
+from zurich_air import i18n
 from zurich_air.config import Config
 from zurich_air.rendering import formatting
 from zurich_air.rendering.fonts import Face, draw_text, fit_parts, font
@@ -36,9 +37,12 @@ def draw_footer(draw: ImageDraw.ImageDraw, layout: Layout, config: Config, scene
 def footer_status(config: Config, scene: Scene) -> tuple[str, Face] | None:
     """The data source, or since when no data has arrived, and its face."""
     if scene.status != "live":
-        text = "NO DATA"
-        if scene.updated_at is not None:
-            text += f" SINCE {formatting.clock(scene.updated_at, config.location.timezone)}"
+        language = config.display.language
+        if scene.updated_at is None:
+            text = i18n.text("no_data", language)
+        else:
+            clock = formatting.clock(scene.updated_at, config.location.timezone)
+            text = i18n.text("no_data_since", language, time=clock)
         return text, font(SMALL, bold=True)
     if scene.source_label:
         return scene.source_label.upper(), font(SMALL)
