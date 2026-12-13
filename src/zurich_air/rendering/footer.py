@@ -1,0 +1,45 @@
+"""The footer: the airport line on the left, the data source (or since when no data) on the right.
+
+The airport line (``LDG 14 · DEP 28 · 270° 8 KT G18 · 4 °C · QNH 1018``) is shortened from its
+end when it does not fit.
+"""
+
+from __future__ import annotations
+
+from PIL import ImageDraw
+
+from zurich_air.config import Config
+from zurich_air.rendering import formatting
+from zurich_air.rendering.fonts import Face, draw_text, fit_parts, font
+from zurich_air.rendering.layout import FOOTER_GAP, SMALL, TRACKING, Layout
+from zurich_air.rendering.scene import Scene
+from zurich_air.rendering.symbols import BLACK
+
+
+def draw_footer(draw: ImageDraw.ImageDraw, layout: Layout, config: Config, scene: Scene) -> None:
+    right = layout.width - layout.margin
+    draw.line((layout.margin, layout.footer_rule_y, right - 1, layout.footer_rule_y), fill=BLACK)
+    status = footer_status(config, scene)
+    if status is not None:
+        text, fnt = status
+        width = draw_text(
+            draw, right, layout.footer_baseline, text, fnt, tracking=TRACKING, align="right"
+        )
+        right -= width + FOOTER_GAP
+    regular = font(SMALL)
+    parts = formatting.airport_parts(scene.weather, scene.runways)
+    line = fit_parts(parts, regular, right - layout.margin, TRACKING, formatting.SEPARATOR)
+    if line:
+        draw_text(draw, layout.margin, layout.footer_baseline, line, regular, tracking=TRACKING)
+
+
+def footer_status(config: Config, scene: Scene) -> tuple[str, Face] | None:
+    """The data source, or since when no data has arrived, and its face."""
+    if scene.status != "live":
+        text = "NO DATA"
+        if scene.updated_at is not None:
+            text += f" SINCE {formatting.clock(scene.updated_at, config.location.timezone)}"
+        return text, font(SMALL, bold=True)
+    if scene.source_label:
+        return scene.source_label.upper(), font(SMALL)
+    return None

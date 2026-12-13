@@ -75,6 +75,17 @@ OPERATORS: dict[str, str] = {
 
 # ICAO aircraft type designator -> short model name.
 AIRCRAFT_TYPES: dict[str, str] = {
+    # Historic
+    "B17": "B-17",
+    "CONI": "Super Constellation",
+    "DC3": "DC-3",
+    "DC6": "DC-6",
+    "HUNT": "Hunter",
+    "JU52": "Ju 52",
+    "P51": "P-51 Mustang",
+    "SPIT": "Spitfire",
+    "T6": "T-6 Texan",
+    "VAMP": "Vampire",
     # Airbus
     "A318": "A318",
     "A319": "A319",
@@ -214,6 +225,19 @@ RESCUE_CALLSIGN_PREFIXES: frozenset[str] = frozenset({"SAZ"})  # Rega, Swiss Air
 HELICOPTER_TYPES: frozenset[str] = frozenset(
     {"A109", "A139", "A169", "AS50", "EC30", "EC35", "EC45", "R22", "R44"}
 )
+
+# Historic types, worth a look when one flies past (ICAO Doc 8643 designators).
+VINTAGE_TYPES: frozenset[str] = frozenset(
+    {"DC3", "JU52", "DC6", "CONI", "B17", "P51", "SPIT", "HUNT", "VAMP", "T6"}
+)
+
+
+def is_notable_type(code: str | None) -> bool:
+    return code is not None and code.upper() in NOTABLE_TYPES
+
+
+def is_vintage_type(code: str | None) -> bool:
+    return code is not None and code.upper() in VINTAGE_TYPES
 
 
 def operator_name(callsign: str | None) -> str | None:

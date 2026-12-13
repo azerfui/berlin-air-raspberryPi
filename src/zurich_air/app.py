@@ -45,6 +45,7 @@ from zurich_air.display.base import Display
 from zurich_air.extras import Extras
 from zurich_air.pipeline import build_scene
 from zurich_air.processing.history import TrackHistory
+from zurich_air.processing.rotation import RotationState
 from zurich_air.rendering.renderer import Renderer
 from zurich_air.systemd import Notifier
 
@@ -177,6 +178,7 @@ class App:
         self.snapshot: TrafficSnapshot | None = None  # last good data
         self.last_success: datetime | None = None  # local time it arrived
         self.featured: tuple[str, ...] = ()  # ICAO addresses in the flight list, in order
+        self.rotation: RotationState | None = None  # row rotation, carried between ticks
         self.display_failures = 0  # in a row
         self.errors = ErrorLog()
         self.summary = HourlySummary()
@@ -217,11 +219,13 @@ class App:
                 self.featured,
                 weather=weather,
                 runways=runways,
+                rotation=self.rotation,
             ),
         )
         image = None
         if scene is not None:
             self.featured = tuple(a.icao for a in scene.featured)
+            self.rotation = scene.rotation
             routes = extras.routes(scene.aircraft, scene.featured, now, fresh=fresh)
             scene = dataclasses.replace(scene, routes=routes)
             image = self._attempt("render", errors, lambda: self.renderer.render(scene))

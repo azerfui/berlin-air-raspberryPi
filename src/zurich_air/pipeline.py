@@ -14,9 +14,12 @@ from datetime import datetime
 from zurich_air.config import Config
 from zurich_air.data.aircraft import TrafficSnapshot
 from zurich_air.data.metar import Weather
+from zurich_air.days.select import greeting
 from zurich_air.processing.filtering import visible_aircraft
 from zurich_air.processing.history import TrackHistory
+from zurich_air.processing.overhead import overhead_aircraft
 from zurich_air.processing.ranking import rank
+from zurich_air.processing.rotation import RotationState, select_rows
 from zurich_air.processing.runways import RunwayUse
 from zurich_air.rendering.renderer import Scene
 
@@ -31,6 +34,7 @@ def build_scene(
     *,
     weather: Weather | None = None,
     runways: RunwayUse | None = None,
+    rotation: RotationState | None = None,
 ) -> Scene:
     """The frame to show at *now* (timezone-aware).
 
@@ -47,21 +51,36 @@ def build_scene(
 
     *weather* and *runways* go into the scene as they are, also while waiting for traffic
     data: their sources judge their own age.
+
+    With ``ranking.rotate`` the rows come from ``select_rows`` and *rotation* is its state
+    from the previous frame (None at start); the scene carries the state after this frame.
     """
+    today = greeting(config, now)
     if snapshot is None:
         return Scene(
             aircraft=[], featured=[], updated_at=None, status="waiting", now=now,
-            weather=weather, runways=runways,
+            weather=weather, runways=runways, greeting=today,
         )  # fmt: skip
     age_s = (now - (last_success or snapshot.timestamp)).total_seconds()
     if age_s > config.update.hide_after_s:
         return Scene(
             aircraft=[], featured=[], updated_at=snapshot.timestamp, status="waiting", now=now,
-            weather=weather, runways=runways,
+            weather=weather, runways=runways, greeting=today,
         )  # fmt: skip
 
     aircraft = visible_aircraft(snapshot.aircraft, config)
-    featured = rank(aircraft, config, previous_featured)[: config.aircraft.featured]
+    ranked = rank(aircraft, config, previous_featured)
+    if config.ranking.rotate:
+        featured, pinned, rotation = select_rows(
+            ranked,
+            config,
+            previous_featured,
+            RotationState() if rotation is None else rotation,
+            now,
+        )
+    else:
+        featured, pinned, rotation = ranked[: config.aircraft.featured], {}, None
+    status = "stale" if age_s > config.update.stale_after_s else "live"
     trails = history.trails(aircraft) if history is not None and config.radar.trails else {}
     return Scene(
         aircraft=aircraft,
@@ -69,9 +88,13 @@ def build_scene(
         phases={c.aircraft.icao: c.phase for c in featured if c.phase is not None},
         updated_at=snapshot.timestamp,
         trails=trails,
-        status="stale" if age_s > config.update.stale_after_s else "live",
+        status=status,
         now=now,
         source_label=snapshot.source.upper() if snapshot.source else None,
         weather=weather,
         runways=runways,
+        greeting=today,
+        overhead=overhead_aircraft(aircraft, config) if status == "live" else None,
+        pinned=pinned,
+        rotation=rotation,
     )

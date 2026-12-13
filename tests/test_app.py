@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from zurich_air import pipeline
 from zurich_air.app import (
     CLOCK_RETRY_S,
     MAX_DISPLAY_FAILURES,
@@ -25,6 +26,7 @@ from zurich_air.data.provider import ProviderError
 from zurich_air.data.routes import Route
 from zurich_air.extras import Extras
 from zurich_air.processing.geo import destination
+from zurich_air.processing.rotation import RotationState
 from zurich_air.processing.route_check import VerifiedRoute
 from zurich_air.processing.runways import RunwayUse
 from zurich_air.rendering.renderer import Renderer
@@ -639,3 +641,18 @@ def test_tracebacks_are_rate_limited(caplog):
     assert len(caplog.records) == 5
     assert len(with_traceback) == 3
     assert all(len(r.message) < 300 for r in caplog.records)  # long messages are cut
+
+
+def test_rotation_state_is_carried_between_ticks(monkeypatch):
+    seen, sentinel = [], RotationState(window=7)
+
+    def fake_select(candidates, config, previous, state, now):
+        seen.append(state)
+        return list(candidates[:5]), {}, sentinel
+
+    monkeypatch.setattr(pipeline, "select_rows", fake_select)
+    config = dataclasses.replace(CONFIG, ranking=dataclasses.replace(CONFIG.ranking, rotate=True))
+    app = App(config, FakeProvider(snapshot(), snapshot()), MemoryDisplay())
+    app.tick(T0)
+    app.tick(T0 + timedelta(minutes=1))
+    assert seen == [RotationState(), sentinel] and app.rotation is sentinel

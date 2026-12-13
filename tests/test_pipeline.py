@@ -1,12 +1,16 @@
 import dataclasses
 from datetime import UTC, datetime, timedelta
 
+from zurich_air import pipeline
+from zurich_air.cli import preview_scene
 from zurich_air.config import Config
+from zurich_air.data import synthetic
 from zurich_air.data.aircraft import Aircraft, TrafficSnapshot
 from zurich_air.data.metar import Weather
 from zurich_air.pipeline import build_scene
 from zurich_air.processing.geo import destination
 from zurich_air.processing.history import TrackHistory
+from zurich_air.processing.rotation import RotationState
 from zurich_air.processing.runways import RunwayUse
 
 CONFIG = Config()
@@ -164,3 +168,44 @@ def test_weather_and_runways_stay_while_waiting_for_traffic():
     for scene in (never, hidden):
         assert scene.status == "waiting" and not scene.aircraft
         assert scene.weather == WEATHER and scene.runways == RUNWAYS
+
+
+def test_hooks_are_inert_by_default():
+    scene = preview_scene("typical", CONFIG)
+    assert (scene.greeting, scene.overhead, dict(scene.pinned), scene.rotation) == (
+        None,
+        None,
+        {},
+        None,
+    )
+    assert build_scene(None, None, CONFIG, T0).greeting is None
+
+
+def test_rotating_config_gets_a_rotation_state():
+    rotating = dataclasses.replace(CONFIG, ranking=dataclasses.replace(CONFIG.ranking, rotate=True))
+    data = synthetic.scene("typical")
+    scene = build_scene(data.snapshot, None, rotating, data.now)
+    assert scene.rotation == RotationState()
+    plain = build_scene(data.snapshot, None, CONFIG, data.now)
+    assert [a.icao for a in scene.featured] == [a.icao for a in plain.featured]
+    assert plain.rotation is None
+
+
+def test_the_rotation_state_goes_in_and_comes_out(monkeypatch):
+    seen, picked, sentinel = [], [], RotationState(window=7, rows=("4b0001",))
+
+    def fake_select(candidates, config, previous, state, now):
+        seen.append((list(previous), state))
+        picked.append(candidates[-1].aircraft.icao)
+        return list(candidates[-1:]), {candidates[-1].aircraft.icao: "notable"}, sentinel
+
+    monkeypatch.setattr(pipeline, "select_rows", fake_select)
+    rotating = dataclasses.replace(CONFIG, ranking=dataclasses.replace(CONFIG.ranking, rotate=True))
+    given = RotationState(window=3, rows=("4b0002",))
+    scene = build_scene(
+        snapshot(), None, rotating, T0, previous_featured=["4b0002"], rotation=given
+    )
+    assert seen == [(["4b0002"], given)]
+    last = picked[0]
+    assert scene.rotation is sentinel and dict(scene.pinned) == {last: "notable"}
+    assert [a.icao for a in scene.featured] == [last]

@@ -5,9 +5,12 @@ from zurich_air.data.reference import (
     AIRCRAFT_TYPES,
     HELICOPTER_TYPES,
     NOTABLE_TYPES,
+    VINTAGE_TYPES,
     WIDEBODY_TYPES,
     is_helicopter,
+    is_notable_type,
     is_rescue,
+    is_vintage_type,
     operator_name,
     type_family,
     type_name,
@@ -104,3 +107,10 @@ def test_every_family_is_a_shorter_prefix_of_its_model():
         family = type_family(code)
         assert family is not None and model.startswith(family), code
         assert family == model or (len(family) < len(model) and family[-1] != " "), code
+
+
+def test_vintage_types_are_named_and_apart_from_the_notable_ones():
+    assert VINTAGE_TYPES and set(AIRCRAFT_TYPES) >= VINTAGE_TYPES
+    assert not VINTAGE_TYPES & NOTABLE_TYPES and not VINTAGE_TYPES & HELICOPTER_TYPES
+    assert is_vintage_type("ju52") and is_notable_type("a388")
+    assert not is_vintage_type(None) and not is_notable_type("A320")
