@@ -22,6 +22,7 @@ TRANSITION_ALTITUDE_FT = 7000  # Swiss transition altitude: flight levels above 
 LEVEL_THRESHOLD_FPM = 300  # vertical rates smaller than this count as level flight
 SEPARATOR = " · "  # " · "
 MINUS = "\u2212"  # U+2212 MINUS SIGN: longer than a hyphen, so it reads as a sign
+KMH_PER_KT = 1.852  # kilometres per hour in one knot
 ARROW = "\u2192"  # "→", in route labels
 
 Trend = Literal["climb", "descend", "level"]
@@ -118,8 +119,8 @@ def distance(km: float) -> str:
 # --- the airport line ---------------------------------------------------------------------
 
 
-def wind(weather: Weather | None) -> str | None:
-    """``270° 8 KT G18``, ``VRB 12 KT`` or ``CALM``, as reported in the METAR.
+def wind(weather: Weather | None, units: str = "aviation") -> str | None:
+    """``270° 8 KT G18``, ``VRB 12 KT`` or ``CALM``; ``270° 15 KM/H G33`` with metric units.
 
     The direction is in degrees true, with three digits as in the METAR; a wind whose
     direction is missing shows its speed alone.
@@ -134,8 +135,13 @@ def wind(weather: Weather | None) -> str | None:
         direction = f"{weather.wind_dir_deg:03d}° "
     else:
         direction = ""
-    text = f"{direction}{weather.wind_speed_kt} KT"
-    return f"{text} G{weather.gust_kt}" if weather.gust_kt else text
+    metric = units == "metric"
+
+    def speed(knots: int) -> int:
+        return round(knots * KMH_PER_KT) if metric else knots
+
+    text = f"{direction}{speed(weather.wind_speed_kt)} {'KM/H' if metric else 'KT'}"
+    return f"{text} G{speed(weather.gust_kt)}" if weather.gust_kt else text
 
 
 def temperature(weather: Weather | None) -> str | None:
@@ -165,10 +171,12 @@ def runways(use: RunwayUse | None) -> list[str]:
     return parts
 
 
-def airport_parts(weather: Weather | None, use: RunwayUse | None) -> list[str]:
+def airport_parts(
+    weather: Weather | None, use: RunwayUse | None, units: str = "aviation"
+) -> list[str]:
     """The parts of the airport line, most important first: runways in use, wind,
     temperature and QNH. Whatever is unknown is left out."""
-    measured = (wind(weather), temperature(weather), qnh(weather))
+    measured = (wind(weather, units), temperature(weather), qnh(weather))
     return [*runways(use), *(part for part in measured if part)]
 
 

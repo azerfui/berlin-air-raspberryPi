@@ -28,7 +28,7 @@ def draw_footer(draw: ImageDraw.ImageDraw, layout: Layout, config: Config, scene
         )
         right -= width + FOOTER_GAP
     regular = font(SMALL)
-    parts = formatting.airport_parts(scene.weather, scene.runways)
+    parts = formatting.airport_parts(scene.weather, scene.runways, config.display.altitude_units)
     line = fit_parts(parts, regular, right - layout.margin, TRACKING, formatting.SEPARATOR)
     if line:
         draw_text(draw, layout.margin, layout.footer_baseline, line, regular, tracking=TRACKING)

@@ -147,6 +147,23 @@ def test_wind(report, expected):
 
 
 @pytest.mark.parametrize(
+    ("report", "expected"),
+    [
+        (weather(270, 8, 18), "270° 15 KM/H G33"),
+        (weather(None, 12, variable=True), "VRB 22 KM/H"),
+        (weather(None, 0), "CALM"),
+        (weather(None, 5), "9 KM/H"),
+    ],
+)
+def test_wind_in_kmh_with_metric_units(report, expected):
+    assert formatting.wind(report, "metric") == expected
+
+
+def test_wind_in_knots_by_default():
+    assert formatting.wind(weather(270, 8, 18)) == "270° 8 KT G18"
+
+
+@pytest.mark.parametrize(
     ("degrees", "expected"),
     [(4, "4 °C"), (0, "0 °C"), (-3, f"{MINUS}3 °C"), (-12, f"{MINUS}12 °C"), (31, "31 °C")],
 )
