@@ -222,11 +222,26 @@ def _draw_count(draw: ImageDraw.ImageDraw, layout: Layout, count: int) -> Rect:
     return left, baseline - cap - 1, left + width, baseline + 1
 
 
+CENTRE_RING = (
+    "..###..",
+    ".#...#.",
+    "#.....#",
+    "#..#..#",
+    "#.....#",
+    ".#...#.",
+    "..###..",
+)
+
+
 def _draw_centre(draw: ImageDraw.ImageDraw, layout: Layout) -> Rect:
+    """The scope's centre: a small ring around a single dot."""
     cx, cy = layout.radar_cx, layout.radar_cy
-    draw.line((cx - 2, cy, cx + 2, cy), fill=BLACK)
-    draw.line((cx, cy - 2, cx, cy + 2), fill=BLACK)
-    return (cx - 2, cy - 2, cx + 2, cy + 2)
+    r = len(CENTRE_RING) // 2
+    for y, row in enumerate(CENTRE_RING):
+        for x, mark in enumerate(row):
+            if mark == "#":
+                draw.point((cx - r + x, cy - r + y), fill=BLACK)
+    return (cx - r, cy - r, cx + r, cy + r)
 
 
 def _draw_airport(

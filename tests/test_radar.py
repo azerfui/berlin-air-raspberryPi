@@ -191,3 +191,30 @@ def test_badges_keep_clear_of_the_range_and_the_count():
         for label in (distance, count):
             assert not pixels(badge.box) & pixels(label), badge
             assert not set(badge.leader) & pixels(label), badge
+
+
+def empty_radar():
+    image = Image.new("1", (LAYOUT.width, LAYOUT.height), 255)
+    return image, draw_radar(image, LAYOUT, CONFIG, [], [], {}, count=None)
+
+
+def test_centre_is_a_ring_with_a_dot():
+    image, _ = empty_radar()
+    cx, cy = LAYOUT.radar_cx, LAYOUT.radar_cy
+    assert image.getpixel((cx, cy)) == 0
+    assert all(
+        image.getpixel((cx + dx, cy + dy)) == 255
+        for dx in (-1, 0, 1)
+        for dy in (-1, 0, 1)
+        if (dx, dy) != (0, 0)
+    )
+    assert all(
+        image.getpixel((cx + dx, cy + dy)) == 0 for dx, dy in ((3, 0), (-3, 0), (0, 3), (0, -3))
+    )
+    assert all(image.getpixel((cx + dx, cy + dy)) == 255 for dx in (-3, 3) for dy in (-3, 3))
+
+
+def test_centre_ring_is_a_landmark():
+    _, plot = empty_radar()
+    cx, cy = LAYOUT.radar_cx, LAYOUT.radar_cy
+    assert plot.landmarks[2] == (cx - 3, cy - 3, cx + 3, cy + 3)
