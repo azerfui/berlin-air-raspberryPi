@@ -25,3 +25,12 @@ def test_metric_footer_shows_kmh(footer):
     Renderer(metric).render(preview_scene("typical", metric))
     line = footer()[0].text
     assert "270° 15 KM/H G33" in line and " KT" not in line
+
+
+def test_overhead_line_replaces_the_airport_line(footer):
+    config = Config()
+    scene = preview_scene("typical", config)
+    swr = next(a for a in scene.aircraft if a.label == "SWR93D")
+    Renderer(config).render(dataclasses.replace(scene, overhead=swr))
+    left, right = footer()
+    assert left.text == "OVERHEAD: SWISS A220 LHR →" and right.text == "SYNTHETIC DATA"

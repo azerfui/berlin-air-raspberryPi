@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Literal
 from zoneinfo import ZoneInfo
 
+from zurich_air import i18n
 from zurich_air.data.aircraft import Aircraft
 from zurich_air.data.airports import lookup
 from zurich_air.data.metar import Weather
@@ -200,3 +201,14 @@ def route_label(route: VerifiedRoute) -> str:
     if route.kind == "departure":
         return f"{ARROW} {airport_code(route.destination)}"
     return f"{airport_code(route.origin)} {ARROW} {airport_code(route.destination)}"
+
+
+def overhead_lines(aircraft: Aircraft, route: VerifiedRoute | None, language: str) -> list[str]:
+    """The overhead line from most to least complete, for the first one that fits:
+    ``OVERHEAD: SWISS A220 → LHR`` → ``OVERHEAD: SWISS A220`` → ``OVERHEAD: SWISS``."""
+    prefix = i18n.text("overhead", language)
+    ident = (operator_name(aircraft.callsign) or aircraft.label).upper()
+    family = (type_family(aircraft.type_code) or type_name(aircraft.type_code) or "").upper()
+    label = route_label(route) if route is not None else ""
+    names = (f"{ident} {family} {label}", f"{ident} {family}", ident)
+    return list(dict.fromkeys(f"{prefix}: {' '.join(n.split())}" for n in names))
