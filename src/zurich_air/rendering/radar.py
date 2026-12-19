@@ -5,7 +5,7 @@ number of aircraft on the scope stands in its top-left corner.
 
 Featured aircraft carry a numbered badge joined to their marker by a short leader line, as
 on an ATC radar data block, so that every number points at exactly one aircraft even in the
-cluster around the airport (see :func:`_place_badge`). Badges keep clear of every label.
+cluster around the airport (see :func:`_place_badge`). Labels keep clear of badges and aircraft.
 """
 
 from __future__ import annotations
