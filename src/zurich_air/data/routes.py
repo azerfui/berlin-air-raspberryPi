@@ -69,6 +69,7 @@ MAX_FILE_BYTES = 2 * 1024 * 1024  # the largest file is 246 kB today
 INDEX_NAME = "index.json"
 INDEX_VERSION = 1
 _DATA_HEADER = b"callsign,airports\n"
+ORPHAN_AGE_S = 3600.0  # temporary files older than this are leftovers of a power cut
 
 WallClock = Callable[[], float]  # seconds since the epoch, like time.time
 
@@ -252,7 +253,12 @@ class RouteTable:
         """Delete temporary files a power cut left between writing and renaming."""
         try:
             for path in self.cache_dir.glob(".*.tmp"):
-                path.unlink(missing_ok=True)
+                try:
+                    # A recent one may be another process writing right now.
+                    if time.time() - path.stat().st_mtime > ORPHAN_AGE_S:
+                        path.unlink(missing_ok=True)
+                except OSError:
+                    pass
         except OSError:
             pass
 

@@ -414,11 +414,18 @@ def test_failed_directory_sync_is_tolerated(tmp_path, clock, monkeypatch):
 def test_orphaned_temporary_files_are_removed_at_load(tmp_path, clock):
     cache = tmp_path / "routes"
     cache.mkdir()
-    (cache / ".SWR-all.csv.123.tmp").write_bytes(b"half")
-    (cache / f".{INDEX_NAME}.9.tmp").write_bytes(b"{")
+    import os
+    import time
+
+    old = [cache / ".SWR-all.csv.123.tmp", cache / f".{INDEX_NAME}.9.tmp"]
+    for path in old:
+        path.write_bytes(b"half")
+        past = time.time() - 2 * 3600
+        os.utime(path, (past, past))
+    (cache / ".RYR-all.csv.456.tmp").write_bytes(b"in flight")  # another process, just now
     (cache / "SWR-all.csv").write_bytes(b"callsign,airports\n")
     table(tmp_path, FakeOpener(), clock)
-    assert [p.name for p in cache.iterdir()] == ["SWR-all.csv"]
+    assert sorted(p.name for p in cache.iterdir()) == [".RYR-all.csv.456.tmp", "SWR-all.csv"]
 
 
 @pytest.mark.parametrize("content", [b"", b"SWR8,LSZH-KJFK\n"])
