@@ -267,6 +267,39 @@ def busy_config() -> Config:
     )
 
 
+def crowded_config() -> Config:
+    """All calendars, about twenty personal days (some with a years count) and several yearly
+    countdowns: far more entries in twelve months than the page holds."""
+    personal = tuple(
+        PersonalDay(f"{m:02d}-{d:02d}", f"{{years}}. FIRMENJUBILÄUM {m}", "star", since=2000 + m)
+        for m, d in [(m, d) for m in range(1, 11) for d in (3, 21)]
+    )
+    countdowns = tuple(
+        Countdown(
+            "", f"{m:02d}-15", "NOCH {days} TAGE BIS ZU DEN FERIEN", "MORGEN GEHT ES LOS",
+            days_before=45, icon="gift",
+        )
+        for m in (2, 5, 8, 11)
+    )  # fmt: skip
+    return Config(
+        display=DisplayConfig(language="de"),
+        days=DaysConfig(
+            calendars=("swiss", "zurich", "seasons", "aviation"),
+            personal=personal,
+            countdowns=countdowns,
+        ),
+    )
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_a_crowded_special_days_page_stays_inside_the_margin(manual, language):
+    config = crowded_config()
+    assert len(manual.coming_days(config, START)) >= 24
+    pages = manual.render_pages(config, language, manual.airport_list(config, None), START)
+    band = (0, manual.BOTTOM + 12, manual.PAGE_SIZE[0], manual.FOOTER_BASELINE - 40)
+    assert pages[5].crop(band).getextrema() == (255, 255)
+
+
 @pytest.mark.parametrize("language", ["en", "de"])
 @pytest.mark.parametrize("busy", [False, True], ids=["defaults", "busy"])
 def test_nothing_runs_into_the_bottom_margin(manual, language, busy):
