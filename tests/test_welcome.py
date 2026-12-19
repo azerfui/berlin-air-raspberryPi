@@ -7,7 +7,14 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from zurich_air.config import Config, ConfigError, PersonalConfig, WelcomeConfig, load_config
+from zurich_air.config import (
+    Config,
+    ConfigError,
+    LocationConfig,
+    PersonalConfig,
+    WelcomeConfig,
+    load_config,
+)
 from zurich_air.data import synthetic
 from zurich_air.rendering import fit
 from zurich_air.rendering.fonts import font, text_width
@@ -86,6 +93,19 @@ def test_fields_default_to_the_airport_and_place_and_fill_the_name():
     assert (fields["message"], fields["signed"], fields["gate"]) == ("Hi Alex", "SAM", "1")
 
 
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_blank_from_and_to_fall_back_to_the_airport_and_place(blank):
+    config = Config(location=LocationConfig(name="Winterthur"))
+    fields = welcome_fields(
+        config, WelcomeConfig(passenger="ALEX", origin=blank, destination=blank)
+    )
+    assert (fields["origin"], fields["destination"]) == ("ZRH", "WINTERTHUR")
+    fields = welcome_fields(
+        Config(), WelcomeConfig(passenger="ALEX", origin="home", destination=" ")
+    )
+    assert (fields["origin"], fields["destination"]) == ("HOME", "ZURICH")
+
+
 def test_barcode_is_stable_and_personal():
     assert barcode("ALEX", 200) == barcode("ALEX", 200) != barcode("SAM", 200)
     assert all(x >= 0 and x + w <= 200 for x, w in barcode("ALEX", 200))
@@ -120,6 +140,14 @@ def test_fit_checks_the_card_only_when_there_is_one():
     with pytest.raises(ConfigError, match=message):
         Config(welcome=dataclasses.replace(SAMPLE, gate="W" * 40))
     assert fit.welcome_problems(Config(welcome=SAMPLE)) == fit.welcome_problems(Config()) == []
+
+
+@pytest.mark.parametrize("gate", ["", "   "])
+def test_blank_gate_is_a_config_error(tmp_path, gate):
+    path = tmp_path / "config.toml"
+    path.write_text(f'[welcome]\npassenger = "ALEX"\ngate = "{gate}"\n')
+    with pytest.raises(ConfigError, match=r"^welcome\.gate must not be empty$"):
+        load_config(path)
 
 
 def test_too_long_passenger_is_a_config_error(tmp_path):

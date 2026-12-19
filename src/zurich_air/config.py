@@ -506,6 +506,8 @@ def _validate_welcome(welcome: WelcomeConfig, name: str) -> None:
         _check_text(f"welcome.{field_name}", getattr(welcome, field_name), {"name"}, name)
     if not welcome.passenger.strip():
         raise ConfigError("welcome.passenger must not be empty")
+    if not welcome.gate.strip():
+        raise ConfigError("welcome.gate must not be empty")
     if not 10 <= welcome.duration_s <= 3600:
         raise ConfigError("welcome.duration_s must be between 10 and 3600 seconds")
 

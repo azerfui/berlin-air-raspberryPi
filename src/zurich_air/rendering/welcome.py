@@ -138,7 +138,7 @@ def barcode(seed: str, width: int) -> list[tuple[int, int]]:
     end_guard = width - 3  # bars at width - 3 and width - 1
     bars = [(0, 1), (2, 1)]
     x = 4
-    for value in _bits(seed):
+    for value in _digest_bytes(seed):
         bar, space = _BAR_WIDTHS[value % 4], _SPACE_WIDTHS[value // 4 % 4]
         if x + bar + 1 > end_guard:
             break
@@ -148,7 +148,7 @@ def barcode(seed: str, width: int) -> list[tuple[int, int]]:
     return bars
 
 
-def _bits(seed: str) -> Iterator[int]:
+def _digest_bytes(seed: str) -> Iterator[int]:
     """An endless, reproducible stream of bytes from *seed*."""
     block = hashlib.sha256(seed.encode()).digest()
     while True:
