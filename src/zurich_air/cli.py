@@ -16,13 +16,13 @@ from PIL import Image
 
 from zurich_air import __version__, doctor
 from zurich_air.app import FETCH_MARGIN_KM, App
-from zurich_air.config import Config, ConfigError, load_config
+from zurich_air.config import Config, ConfigError, load_config, validate_panel
 from zurich_air.data import synthetic
 from zurich_air.data.aircraft import TrafficSnapshot
 from zurich_air.data.metar import Weather
 from zurich_air.data.provider import ProviderError, build_provider
 from zurich_air.data.readsb import ReadsbError, parse_snapshot
-from zurich_air.display import DisplayUnavailableError, create_display
+from zurich_air.display import DisplayUnavailableError, create_display, create_waveshare
 from zurich_air.extras import (
     Extras,
     RouteLookup,
@@ -33,6 +33,7 @@ from zurich_air.extras import (
     check_route,
     verified_routes,
 )
+from zurich_air.paneltest import run_panel_test
 from zurich_air.pipeline import build_scene
 from zurich_air.processing.filtering import visible_aircraft
 from zurich_air.processing.history import TrackHistory
@@ -41,6 +42,7 @@ from zurich_air.processing.rotation import PIN_ORDER, RotationState, select_rows
 from zurich_air.processing.route_check import VerifiedRoute
 from zurich_air.processing.runways import RunwayUse
 from zurich_air.rendering import formatting
+from zurich_air.rendering.off import render_off
 from zurich_air.rendering.renderer import Renderer, Scene
 from zurich_air.rendering.welcome import SAMPLE, render_welcome
 from zurich_air.systemd import JournalFormatter, logs_to_journal
@@ -50,6 +52,7 @@ LOG_LEVELS = ("debug", "info", "warning", "error")
 CONSOLE_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 JOURNAL_FORMAT = "%(levelname)s %(name)s: %(message)s"  # journald adds the time itself
 WELCOME_SCENE = "welcome"  # a preview scene that is not a traffic scene
+OFF_SCENE = "off"  # likewise: what a hardware display shows once the app has stopped
 SNAPSHOT_LABEL = "SNAPSHOT"  # footer attribution of saved responses, unless told otherwise
 ROW_WIDTH = max(len(f"pin:{reason}") for reason in PIN_ORDER)  # explain's ROW column
 
@@ -73,9 +76,10 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument(
         "--scene",
         default="all",
-        choices=[*synthetic.SCENE_NAMES, WELCOME_SCENE, "all"],
+        choices=[*synthetic.SCENE_NAMES, WELCOME_SCENE, OFF_SCENE, "all"],
         help="synthetic scene to render (default: all, the traffic scenes); "
-        f"{WELCOME_SCENE} is the card shown on plug-in",
+        f"{WELCOME_SCENE} is the card shown on plug-in, {OFF_SCENE} the screen shown when "
+        "the app stops",
     )
     source.add_argument(
         "--snapshot",
@@ -153,6 +157,17 @@ def main(argv: list[str] | None = None) -> int:
         "--offline", action="store_true", help="skip the data sources: no network requests"
     )
 
+    panel = commands.add_parser(
+        "panel-test",
+        parents=[common],
+        help="first run on the device: test the e-paper panel (refuses if the service runs)",
+        description="Drive the e-paper panel through a full refresh, three partial "
+        "refreshes, the typical scene and the off screen, printing the timings. Uses the "
+        "waveshare backend whatever display.backend says. Stop the service first: "
+        "sudo systemctl stop zurich-air",
+    )
+    _add_config_arg(panel)
+
     args = parser.parse_args(argv)
     configure_logging(args.log_level)
     if args.command == "preview":
@@ -165,6 +180,8 @@ def main(argv: list[str] | None = None) -> int:
         return _explain(args, parser)
     if args.command == "doctor":
         return _doctor(args)
+    if args.command == "panel-test":
+        return _panel_test(args, parser)
     parser.print_help()
     return 0
 
@@ -220,7 +237,7 @@ def _live(args: argparse.Namespace, parser: argparse.ArgumentParser, *, once: bo
     try:
         report = app.tick()
     finally:
-        app.close()
+        app.close(off_screen=False)  # the one frame stays on the panel
     last = provider.last_source
     if report.fresh and args.save_json and last and last.last_body:
         args.save_json.parent.mkdir(parents=True, exist_ok=True)
@@ -254,12 +271,7 @@ def _preview(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             parser.error(f"cannot read snapshot: {exc}")
     else:
         names = synthetic.SCENE_NAMES if args.scene == "all" else (args.scene,)
-        scenes = {
-            name: preview_welcome(config, on)
-            if name == WELCOME_SCENE
-            else preview_scene(name, config, on)
-            for name in names
-        }
+        scenes = {name: _preview_item(name, config, on) for name in names}
     for name, scene in scenes.items():
         image = scene if isinstance(scene, Image.Image) else renderer.render(scene)
         path = out / f"{name}.png"
@@ -271,6 +283,14 @@ def _preview(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             image.resize(size, Image.Resampling.NEAREST).save(scaled)
             print(scaled)
     return 0
+
+
+def _preview_item(name: str, config: Config, on: date | None) -> Scene | Image.Image:
+    if name == WELCOME_SCENE:
+        return preview_welcome(config, on)
+    if name == OFF_SCENE:
+        return render_off(config)
+    return preview_scene(name, config, on)
 
 
 def _explain(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -307,6 +327,31 @@ def _explain(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         route_lookup=table.lookup if table is not None else None,
     )
     print(explained)
+    return 0
+
+
+def _panel_test(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    config = _load(args, parser)
+    try:
+        validate_panel(config.display)
+    except ConfigError as exc:
+        parser.error(str(exc))
+    # Partial refreshes throughout (the test asks for the full ones itself).
+    panel = dataclasses.replace(config.display, full_refresh_every=10**6)
+    try:
+        display = create_waveshare(panel)  # the lock is taken here
+    except DisplayUnavailableError as exc:
+        print(f"zurich-air: error: {exc}", file=sys.stderr)
+        return 2
+    try:
+        run_panel_test(
+            display, Renderer(config).render(preview_scene("typical", config)), render_off(config)
+        )
+    except Exception as exc:
+        print(f"zurich-air: error: panel test failed: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        display.close()
     return 0
 
 

@@ -17,7 +17,8 @@ Updates follow ``update.interval_s``, and ``update.quiet_interval_s`` during qui
 Under systemd the loop reports READY, WATCHDOG and STOPPING (see systemd.py). The log
 gets one line per update and a summary every hour.
 
-Refresh policies for the e-paper panel are Milestone 6.
+On a clean stop a hardware display first shows the neutral off screen (rendering/off.py).
+The e-paper refresh policy is in display/waveshare.py.
 """
 
 from __future__ import annotations
@@ -47,6 +48,7 @@ from zurich_air.extras import Extras
 from zurich_air.pipeline import build_scene
 from zurich_air.processing.history import TrackHistory
 from zurich_air.processing.rotation import RotationState
+from zurich_air.rendering.off import render_off
 from zurich_air.rendering.renderer import Renderer
 from zurich_air.rendering.welcome import render_welcome
 from zurich_air.systemd import Notifier
@@ -284,12 +286,13 @@ class App:
         log.info("extras: %s", self.extras)
         with _stop_on_signals(stop, enabled=handle_signals):
             self.notifier.ready()
+            status = 1
             try:
                 self._welcome(stop)
                 status = self._loop(stop)
             finally:
                 self.notifier.stopping()
-                self.close()
+                self.close(off_screen=status == 0)  # a failing display gets no extra try
         log.info("stopped")
         return status
 
@@ -350,7 +353,16 @@ class App:
                 log.info("quiet hours over: updating every %.0f s", update.interval_s)
         return schedule.next_delay(local, update.interval_s, self._quiet, update.quiet_interval_s)
 
-    def close(self) -> None:
+    def close(self, *, off_screen: bool = True) -> None:
+        """Release the display. One that rests between updates (it has ``show_final``)
+        first gets the neutral "switched off" frame, so that a stopped device never shows
+        a frozen live picture; a mock keeps its last frame."""
+        final = getattr(self.display, "show_final", None)
+        if off_screen and final is not None:
+            try:
+                final(render_off(self.config))
+            except Exception:
+                log.exception("showing the off screen failed")
         try:
             self.display.close()
         except Exception:

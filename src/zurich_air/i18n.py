@@ -13,6 +13,8 @@ STRINGS: dict[str, dict[str, str]] = {
     "waiting_for_data": {"en": "WAITING FOR DATA", "de": "WARTEN AUF DATEN"},
     "no_aircraft": {"en": "NO AIRCRAFT", "de": "KEINE FLUGZEUGE"},
     "within": {"en": "within {distance}", "de": "im Umkreis von {distance}"},
+    "switched_off": {"en": "SWITCHED OFF", "de": "AUSGESCHALTET"},
+    "plug_in": {"en": "PLUG IN TO START AGAIN", "de": "EINSTECKEN, UND ES LÄUFT WIEDER"},
     "overhead": {"en": "OVERHEAD", "de": "ÜBER DEINEM HAUS"},
 }
 
