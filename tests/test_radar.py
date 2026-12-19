@@ -1,5 +1,6 @@
 """Badge placement: every number must point at exactly one aircraft, whatever the traffic."""
 
+import dataclasses
 import itertools
 import math
 
@@ -7,7 +8,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from zurich_air.cli import preview_scene
-from zurich_air.config import Config
+from zurich_air.config import Config, Place
 from zurich_air.data import synthetic
 from zurich_air.data.aircraft import Aircraft
 from zurich_air.processing.geo import destination
@@ -218,3 +219,99 @@ def test_centre_ring_is_a_landmark():
     _, plot = empty_radar()
     cx, cy = LAYOUT.radar_cx, LAYOUT.radar_cy
     assert plot.landmarks[2] == (cx - 3, cy - 3, cx + 3, cy + 3)
+
+
+# --- places ------------------------------------------------------------------------------
+
+
+def with_places(*places):
+    radar = dataclasses.replace(CONFIG.radar, places=tuple(Place(*p) for p in places))
+    return dataclasses.replace(CONFIG, radar=radar)
+
+
+def draw_with(config, scene):
+    image = Image.new("1", (LAYOUT.width, LAYOUT.height), 255)
+    result = draw_radar(
+        image, LAYOUT, config, scene.aircraft, scene.featured, scene.trails,
+        count=len(scene.aircraft),
+    )  # fmt: skip
+    return image, result
+
+
+WINTERTHUR = ("Winterthur", 47.4997, 8.7241)
+RAPPERSWIL = ("Rapperswil", 47.2267, 8.8184)
+BADEN = ("Baden", 47.4731, 8.3063)
+
+
+def empty_draw(config):
+    image = Image.new("1", (LAYOUT.width, LAYOUT.height), 255)
+    return image, draw_radar(image, LAYOUT, config, [], [], {}, count=0)
+
+
+def test_no_places_means_none_drawn():
+    _, result = empty_draw(CONFIG)
+    assert result.places == []
+
+
+def test_place_mark_is_a_hollow_square_at_its_point():
+    image, result = empty_draw(with_places(WINTERTHUR))
+    (place,) = result.places
+    x, y = (place.mark[0] + place.mark[2]) // 2, (place.mark[1] + place.mark[3]) // 2
+    assert place.mark == (x - 1, y - 1, x + 1, y + 1)
+    ring = [(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx, dy) != (0, 0)]
+    assert all(image.getpixel(p) == 0 for p in ring)
+    assert place.label is not None and place.label[0] > x  # preferred side: right
+
+
+def test_places_render_deterministically():
+    config = with_places(WINTERTHUR, RAPPERSWIL, BADEN)
+    first, _ = empty_draw(config)
+    second, _ = empty_draw(config)
+    assert first.tobytes() == second.tobytes()
+
+
+def test_label_near_the_right_edge_flips_to_the_left():
+    # Due east, near the rim of a 60 km scope: a label to the right would leave the scope.
+    lat, lon = destination(CONFIG.location.latitude, CONFIG.location.longitude, 90, 52)
+    _, result = empty_draw(with_places(("EAST", lat, lon)))
+    (place,) = result.places
+    assert place.label is not None
+    assert place.label[2] < place.mark[0]
+
+
+def test_close_places_do_not_overlap_labels():
+    lat, lon = destination(CONFIG.location.latitude, CONFIG.location.longitude, 60, 25)
+    lat2, lon2 = destination(lat, lon, 0, 2)
+    _, result = empty_draw(with_places(("ONE", lat, lon), ("TWO", lat2, lon2)))
+    rects = [r for p in result.places for r in (p.mark, p.label) if r]
+    for a, b in itertools.combinations(rects, 2):
+        assert a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1]
+
+
+def test_label_is_dropped_when_nothing_fits():
+    # On top of the airport glyph: no side is clear of it.
+    _, result = empty_draw(with_places(("ZRH", *AIRPORT)))
+    label = result.places[0].label
+    assert label is None or not overlaps(label, result.airport.box)
+
+
+def overlaps(a, b):
+    return not (a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1])
+
+
+def test_labels_avoid_landmarks_and_the_airport_code():
+    _, result = empty_draw(with_places(WINTERTHUR, RAPPERSWIL, BADEN))
+    for place in result.places:
+        if place.label:
+            assert not overlaps(place.label, result.airport.box)
+            assert not any(overlaps(place.label, lm) for lm in result.landmarks)
+
+
+def test_airport_code_and_badges_keep_off_place_labels():
+    scene = cluster_scene()
+    _, result = draw_with(with_places(WINTERTHUR, RAPPERSWIL, BADEN), scene)
+    labels = [r for p in result.places for r in (p.mark, p.label) if r]
+    for badge in result.badges:
+        assert not any(overlaps(badge.box, r) for r in labels)
+    code = result.landmarks[-1]
+    assert not any(overlaps(code, r) for r in labels)

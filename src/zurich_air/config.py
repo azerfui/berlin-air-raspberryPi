@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
+from zurich_air.processing.geo import distance_km
 from zurich_air.schedule import QuietHours
 
 # Zürich Airport (LSZH) runway thresholds as (lat1, lon1, lat2, lon2).
@@ -82,12 +83,26 @@ class AirportConfig:
 
 
 @dataclass(frozen=True)
+class Place:
+    """A named spot drawn on the radar, so that "over Winterthur" can be read off the scope."""
+
+    name: str = ""
+    latitude: float = 0.0
+    longitude: float = 0.0
+
+
+MAX_PLACES = 8
+PLACE_NAME_MAX = 16
+
+
+@dataclass(frozen=True)
 class RadarConfig:
     range_km: float = 60.0
     ring_step_km: float = 20.0
     trails: bool = True
     overhead_km: float = 2.5  # name an aircraft this close to the centre; 0 turns the line off
     overhead_ceiling_m: float = 3000.0  # ... and below this altitude
+    places: tuple[Place, ...] = ()  # up to MAX_PLACES named spots on the scope
 
 
 @dataclass(frozen=True)
@@ -358,6 +373,29 @@ def _coerce(value: Any, hint: Any, key: str) -> Any:
     return value
 
 
+def _validate_places(cfg: Config) -> None:
+    places = cfg.radar.places
+    if len(places) > MAX_PLACES:
+        raise ConfigError(f"radar.places: at most {MAX_PLACES} places, got {len(places)}")
+    for i, place in enumerate(places, 1):
+        key = f"radar.places[{i}]"
+        if not place.name.strip():
+            raise ConfigError(f"{key}.name: missing; give the text to draw beside the mark")
+        if len(place.name) > PLACE_NAME_MAX:
+            raise ConfigError(
+                f"{key}.name: at most {PLACE_NAME_MAX} characters, got {place.name!r}"
+            )
+        if not -90 <= place.latitude <= 90 or not -180 <= place.longitude <= 180:
+            raise ConfigError(f"{key}: latitude/longitude out of range")
+        loc = cfg.location
+        if distance_km(loc.latitude, loc.longitude, place.latitude, place.longitude) > (
+            cfg.radar.range_km
+        ):
+            raise ConfigError(
+                f"{key} ({place.name}) is outside the radar range of {cfg.radar.range_km:g} km"
+            )
+
+
 def _validate(cfg: Config) -> None:
     if not -90 <= cfg.location.latitude <= 90 or not -180 <= cfg.location.longitude <= 180:
         raise ConfigError("location latitude/longitude out of range")
@@ -368,6 +406,7 @@ def _validate(cfg: Config) -> None:
         raise ConfigError("radar.overhead_km must not be negative (0 turns the line off)")
     if cfg.radar.overhead_ceiling_m <= 0:
         raise ConfigError("radar.overhead_ceiling_m must be positive")
+    _validate_places(cfg)
     if cfg.display.backend not in {"mock", "waveshare"}:
         raise ConfigError("display.backend must be 'mock' or 'waveshare'")
     if cfg.display.rotation not in {0, 90, 180, 270}:

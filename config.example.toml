@@ -34,6 +34,13 @@ trails = true               # dotted history trail behind each aircraft
 overhead_km = 2.5           # name an aircraft this close to the centre in the footer; 0 = off
 overhead_ceiling_m = 3000   # ... but only below this altitude, in metres
 
+# Up to 8 named places on the radar, so you can say "the plane is over Winterthur".
+# Each is a small square with its name beside it; it must lie within range_km of the centre.
+# [[radar.places]]
+# name = "Winterthur"       # drawn upper case, at most 16 characters
+# latitude = 47.4997
+# longitude = 8.7241
+
 [display]
 backend = "mock"            # "mock" writes PNGs, "waveshare" drives the e-paper panel
 width = 400

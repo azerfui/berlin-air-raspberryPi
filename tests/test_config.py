@@ -594,3 +594,52 @@ def test_sleep_between_updates_defaults_on_and_must_be_a_bool(tmp_path):
     path.write_text('[display]\nsleep_between_updates = "no"\n')
     with pytest.raises(ConfigError):
         load_config(path)
+
+
+# --- radar.places ------------------------------------------------------------------------
+
+
+def _places_config(tmp_path, body: str):
+    path = tmp_path / "config.toml"
+    path.write_text(body)
+    return load_config(path)
+
+
+def test_places_default_to_none():
+    assert Config().radar.places == ()
+
+
+def test_places_load_from_array_of_tables(tmp_path):
+    cfg = _places_config(
+        tmp_path,
+        '[[radar.places]]\nname = "Winterthur"\nlatitude = 47.4997\nlongitude = 8.7241\n'
+        '[[radar.places]]\nname = "Baden"\nlatitude = 47.4731\nlongitude = 8.3063\n',
+    )
+    assert [p.name for p in cfg.radar.places] == ["Winterthur", "Baden"]
+    assert cfg.radar.places[0].latitude == pytest.approx(47.4997)
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        ('name = ""\nlatitude = 47.4\nlongitude = 8.7', r"radar\.places\[2\]\.name: missing"),
+        ('name = "  "\nlatitude = 47.4\nlongitude = 8.7', r"radar\.places\[2\]\.name: missing"),
+        (
+            'name = "ABCDEFGHIJKLMNOPQ"\nlatitude = 47.4\nlongitude = 8.7',
+            r"radar\.places\[2\]\.name: at most 16",
+        ),
+        ('name = "FAR"\nlatitude = 95\nlongitude = 8.7', r"radar\.places\[2\].*out of range"),
+        ('name = "BERN"\nlatitude = 46.95\nlongitude = 7.44', r"places\[2\] \(BERN\).*outside"),
+    ],
+)
+def test_bad_place_is_named(tmp_path, body, message):
+    ok = 'name = "BADEN"\nlatitude = 47.4731\nlongitude = 8.3063\n'
+    with pytest.raises(ConfigError, match=message):
+        _places_config(tmp_path, f"[[radar.places]]\n{ok}[[radar.places]]\n{body}\n")
+
+
+def test_at_most_eight_places(tmp_path):
+    one = '[[radar.places]]\nname = "BADEN"\nlatitude = 47.4731\nlongitude = 8.3063\n'
+    assert len(_places_config(tmp_path, one * 8).radar.places) == 8
+    with pytest.raises(ConfigError, match="at most 8 places"):
+        _places_config(tmp_path, one * 9)

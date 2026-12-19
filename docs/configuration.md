@@ -9,7 +9,7 @@ short comment; the test suite checks that it matches the built-in defaults in
 - [Where the file lives](#where-the-file-lives)
 - [Rules](#rules)
 - [Reference](#reference): [`[location]`](#location) · [`[airport]`](#airport) ·
-  [`[radar]`](#radar) · [`[display]`](#display) · [`[update]`](#update) ·
+  [`[radar]`](#radar) · [`[[radar.places]]`](#radarplaces) · [`[display]`](#display) · [`[update]`](#update) ·
   [`[aircraft]`](#aircraft) · [`[ranking]`](#ranking) ·
   [`[ranking.weights]`](#rankingweights) · [`[provider]`](#provider) ·
   [`[weather]`](#weather) · [`[routes]`](#routes) · [`[personal]`](#personal) ·
@@ -102,6 +102,38 @@ runways in use and routes.
 | `trails` | `true` | Draw a dotted history trail behind each aircraft. |
 | `overhead_km` | `2.5` | An aircraft this close to the radar centre, and below `overhead_ceiling_m`, is named in the footer ("overhead"). Aircraft that opted out of tracking (LADD) or use a privacy address (PIA) are never named. `0` turns the line off. Must not be negative. |
 | `overhead_ceiling_m` | `3000.0` | The altitude in metres below which an aircraft counts as overhead. Must be positive. |
+
+### `[[radar.places]]`
+
+Up to 8 named places on the scope, one table per place, so that you can say "the plane is
+over Winterthur". Each is drawn as a small hollow square with its name beside it. There are
+none by default.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `name` | required | The text, shown upper case. Not empty, at most 16 characters. |
+| `latitude` | required | Degrees north (−90 to 90). |
+| `longitude` | required | Degrees east (−180 to 180). |
+
+A place must lie within `radar.range_km` of the radar centre. The name goes to the right of
+the square, or to the left, above or below it if that is where it fits inside the scope
+without covering the airport, the centre ring, an earlier place or the labels around the
+scope. Where none fits, only the square is drawn. The choice depends only on the
+configuration, so a name never moves between frames; aircraft, trails and badges are drawn
+over it, and the airport code and the badges keep clear of it. Errors name the entry,
+counted from 1: `radar.places[2].name: missing; …`.
+
+```toml
+[[radar.places]]
+name = "Winterthur"
+latitude = 47.4997
+longitude = 8.7241
+
+[[radar.places]]
+name = "Baden"
+latitude = 47.4731
+longitude = 8.3063
+```
 
 ### `[display]`
 
