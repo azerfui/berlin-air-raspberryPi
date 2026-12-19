@@ -313,7 +313,7 @@ def test_traffic_is_placed_as_without_places():
     _, with_names = draw_with(with_places(WINTERTHUR, RAPPERSWIL, BADEN), scene)
     assert [b.box for b in with_names.badges] == [b.box for b in plain.badges]
     assert [b.leader for b in with_names.badges] == [b.leader for b in plain.badges]
-    assert with_names.landmarks == plain.landmarks  # the airport code included
+    assert with_names.landmarks[:-1] == plain.landmarks[:-1]  # the code may move aside
     assert with_names.markers == plain.markers
 
 
@@ -387,3 +387,30 @@ def test_surrounded_name_is_left_out_but_the_mark_stays():
     assert image.getpixel((x - 1, y - 1)) == 0 or any(
         image.getpixel((x + dx, y + dy)) == 0 for dx in (-1, 0, 1) for dy in (-1, 0, 1)
     )
+
+
+def test_airport_code_never_touches_a_place_mark():
+    config = with_places(WINTERTHUR, RAPPERSWIL, BADEN, place_at(100, 20))
+    for scene in (cluster_scene(), scene_of([])):
+        _, result = draw_with(config, scene)
+        code = result.landmarks[-1]
+        for place in result.places:
+            grown = (
+                place.mark[0] - 3,
+                place.mark[1] - 3,
+                place.mark[2] + 3,
+                place.mark[3] + 3,
+            )
+            assert not overlaps(code, grown)
+
+
+def test_airport_code_avoids_a_usual_name_when_a_side_is_free():
+    _, plain = empty_draw(CONFIG)
+    code = plain.landmarks[-1]
+    # WINTERTHUR's usual name (right of its mark) lies on the code's preferred spot.
+    config = with_places(WINTERTHUR)
+    _, result = empty_draw(config)
+    moved = result.landmarks[-1]
+    assert moved != code
+    label = result.places[0].label
+    assert label is not None and not overlaps(moved, label)

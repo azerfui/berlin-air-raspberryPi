@@ -288,18 +288,32 @@ def _draw_airport(
 
 
 def _place_airport_code(
-    draw: ImageDraw.ImageDraw, code: str, glyph: Rect, clutter: _Clutter
+    draw: ImageDraw.ImageDraw,
+    code: str,
+    glyph: Rect,
+    clutter: _Clutter,
+    marks: Sequence[Rect] = (),
+    names: Sequence[Rect] = (),
 ) -> Rect | None:
     """The airport code beside its glyph, on the first side clear of aircraft and badges.
 
     Right is preferred, then left, below, above and the corners. When aircraft surround
-    the airport the code is left out rather than drawn half hidden. Returns its box.
+    the airport the code is left out rather than drawn half hidden. Never within
+    MARK_CLEARANCE of a place's *marks* (it would read as the airport); *names*, the usual
+    boxes of place names, are avoided if another side is free, at less than any traffic.
+    Returns its box.
     """
     if not code:
         return None
     fnt = font(TINY)
     candidates, boxes = _airport_code_spots(code, glyph)
-    costs = [clutter.box_cost(box) + 5 * i for i, box in enumerate(boxes)]
+    costs = [
+        clutter.box_cost(box)
+        + 5 * i
+        + BLOCKED * any(_overlap(box, _grow(m, MARK_CLEARANCE)) for m in marks)
+        + NAME_COST * any(_overlap(box, n) for n in names)
+        for i, box in enumerate(boxes)
+    ]
     best = costs.index(min(costs))
     if costs[best] >= BLOCKED:
         return None
@@ -329,6 +343,8 @@ def _airport_code_spots(code: str, glyph: Rect) -> tuple[list[Point], list[Rect]
 
 # --- places -------------------------------------------------------------------------------
 
+MARK_CLEARANCE = 3  # px the airport code keeps from a place's square
+NAME_COST = 8  # the code's cost for sitting on a usual name: under a single trail pixel (TRAIL)
 PLACE_MARGIN = TICK_ZONE  # px a place name keeps from the outer ring: clear of the ticks
 
 
@@ -492,7 +508,14 @@ def _draw_traffic(
         for px, py in badge.leader:
             clutter.block_rect((px - 1, py - 1, px + 1, py + 1))
         badges.append(badge)
-    code = _place_airport_code(draw, config.airport.code.upper(), airport.box, clutter)
+    code = _place_airport_code(
+        draw,
+        config.airport.code.upper(),
+        airport.box,
+        clutter,
+        [spec.mark for spec in places],
+        [_grow(spec.spots[0][2], 1) for spec in places if spec.spots],
+    )
     if code:
         landmarks = [*landmarks, code]
         clutter.block_rect(_grow(code, 1))
