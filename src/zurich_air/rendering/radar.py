@@ -10,7 +10,6 @@ cluster around the airport (see :func:`_place_badge`). Badges keep clear of ever
 
 from __future__ import annotations
 
-import dataclasses
 import itertools
 import math
 from collections.abc import Iterable, Mapping, Sequence
@@ -162,7 +161,7 @@ def draw_radar(
         fill=WHITE,
     )
     image.paste(traffic, (0, 0), mask)
-    return dataclasses.replace(plot, places=places)
+    return plot
 
 
 # --- static scope -----------------------------------------------------------------------
@@ -333,26 +332,38 @@ def _airport_code_spots(code: str, glyph: Rect) -> tuple[list[Point], list[Rect]
 PLACE_MARGIN = TICK_ZONE  # px a place name keeps from the outer ring: clear of the ticks
 
 
+@dataclass(frozen=True)
+class _PlaceSpec:
+    """A place with the spots its name may take, the usual one first."""
+
+    name: str
+    text: str
+    mark: Rect
+    spots: tuple[tuple[int, int, Rect], ...]  # (left, baseline, box)
+
+
 def _draw_places(
     draw: ImageDraw.ImageDraw,
     projection: RadarProjection,
     config: Config,
     taken: Sequence[Rect],
-) -> list[PlaceMark]:
-    """The configured places: a small hollow square and the name beside it.
+) -> list[_PlaceSpec]:
+    """Draw the marks of the configured places and work out where their names may go.
 
-    The side of the name is fixed by the geometry alone, never by traffic, so a name stays
-    put from frame to frame: right of the mark, else left, above, below. The first side
-    that stays inside the scope and clear of *taken* (landmarks, the airport and the
-    places before it) wins. If none does, the mark stands alone.
+    A name has up to four sides: right of the mark, left, above, below. Those that leave
+    the scope or touch a landmark or the airport are never used. Of the rest, the *usual*
+    side is the first one clear of the names the places before it usually take, which
+    depends on the configuration alone, so names stay put while the sky is quiet. The
+    traffic then decides each frame (see :func:`_place_names`).
     """
     if not config.radar.places:
         return []
     fnt = font(TINY)
     cap = cap_height(fnt)
     scope = _Scope(projection.center_x, projection.center_y, projection.radius_px)
-    avoid = [_grow(r, 1) for r in taken]
-    placed: list[PlaceMark] = []
+    fixed = [_grow(r, 1) for r in taken]
+    usual_boxes: list[Rect] = []
+    specs: list[_PlaceSpec] = []
     for place in config.radar.places:
         x, y = (round(v) for v in projection.to_screen(place.latitude, place.longitude))
         mark = (x - 1, y - 1, x + 1, y + 1)
@@ -360,26 +371,57 @@ def _draw_places(
         text = place.name.upper()
         width = text_width(text, fnt, TRACKING)
         base = y + (cap + 1) // 2  # baseline for a label centred on the mark
-        spots = (
+        sides = (
             (x + 4, base),
             (x - 4 - width, base),
             (x - width // 2, y - 3),
             (x - width // 2, y + 3 + cap + 1),
         )
-        label = None
-        for left, baseline in spots:
+        spots = []
+        for left, baseline in sides:
             box = (left, baseline - cap - 1, left + width, baseline + 1)
             corners = ((box[0], box[1]), (box[2], box[1]), (box[0], box[3]), (box[2], box[3]))
             if any(scope.outside(cx, cy, PLACE_MARGIN) for cx, cy in corners):
                 continue
-            if any(_overlap(box, r) for r in avoid):
+            if any(_overlap(box, r) for r in fixed):
                 continue
-            draw_text(draw, left, baseline, text, fnt, tracking=TRACKING)
+            spots.append((left, baseline, box))
+        earlier = [*usual_boxes, *(_grow(sp.mark, 1) for sp in specs)]
+        usual = next(
+            (i for i, sp in enumerate(spots) if not any(_overlap(sp[2], r) for r in earlier)),
+            None,
+        )
+        if usual is not None:
+            spots.insert(0, spots.pop(usual))
+            usual_boxes.append(_grow(spots[0][2], 1))
+        specs.append(_PlaceSpec(place.name, text, mark, tuple(spots)))
+    return specs
+
+
+def _place_names(
+    draw: ImageDraw.ImageDraw, specs: Sequence[_PlaceSpec], clutter: _Clutter
+) -> list[PlaceMark]:
+    """Draw the name of each place on the usual side, or else on the first side clear of
+    traffic, badges, the airport code and the names drawn so far; if none is, leave it out.
+
+    Traffic comes first: names are placed after everything else, and give way.
+    """
+    fnt = font(TINY)
+    placed: list[PlaceMark] = []
+    names: list[Rect] = []
+    for spec in specs:
+        label = None
+        for left, baseline, box in spec.spots:
+            around = _grow(box, 1)
+            if _ink(clutter.hard, around) or _ink(clutter.soft, around):
+                continue
+            if any(_overlap(around, r) for r in names):
+                continue
+            draw_text(draw, left, baseline, spec.text, fnt, tracking=TRACKING)
             label = box
-            avoid.append(_grow(box, 1))
+            names.append(box)
             break
-        avoid.append(_grow(mark, 1))
-        placed.append(PlaceMark(place.name, mark, label))
+        placed.append(PlaceMark(spec.name, spec.mark, label))
     return placed
 
 
@@ -394,7 +436,7 @@ def _draw_traffic(
     layer: Image.Image,
     landmarks: Sequence[Rect],
     airport: AirportGlyph,
-    places: Sequence[PlaceMark],
+    places: Sequence[_PlaceSpec],
     projection: RadarProjection,
     config: Config,
     aircraft: Sequence[Aircraft],
@@ -430,10 +472,6 @@ def _draw_traffic(
     landmarks = [*landmarks] if airport.runways else [*landmarks, airport.box]
     for rect in landmarks:
         clutter.block_rect(_grow(rect, LANDMARK_CLEARANCE))
-    for place in places:  # names are part of the scope: badges and the airport code keep off
-        for rect in (place.mark, place.label):
-            if rect:
-                clutter.block_rect(_grow(rect, LANDMARK_CLEARANCE))
     for runway in airport.runways:  # just the strokes: traffic near the airport needs room
         clutter.block_runway(runway, 1 + 2 * LANDMARK_CLEARANCE)
 
@@ -457,13 +495,18 @@ def _draw_traffic(
     code = _place_airport_code(draw, config.airport.code.upper(), airport.box, clutter)
     if code:
         landmarks = [*landmarks, code]
+        clutter.block_rect(_grow(code, 1))
+    # Names go in last and under the traffic: they give way to everything else.
+    names = _place_names(draw, places, clutter)
 
     # Others first, then featured from last to first so that #1 ends up on top.
     for icao in sorted(markers, key=lambda icao: -rank.get(icao, len(rank) + 1)):
         markers[icao].sprite.stamp(layer, *markers[icao].centre)
     for badge in badges:
         _draw_badge(draw, badge)
-    return RadarPlot(markers=markers, badges=badges, landmarks=landmarks, airport=airport)
+    return RadarPlot(
+        markers=markers, badges=badges, landmarks=landmarks, airport=airport, places=names
+    )
 
 
 def _sprite(a: Aircraft, is_featured: bool) -> Sprite:

@@ -254,7 +254,7 @@ def test_no_places_means_none_drawn():
 
 
 def test_place_mark_is_a_hollow_square_at_its_point():
-    image, result = empty_draw(with_places(WINTERTHUR))
+    image, result = empty_draw(with_places(place_at(100, 20)))
     (place,) = result.places
     x, y = (place.mark[0] + place.mark[2]) // 2, (place.mark[1] + place.mark[3]) // 2
     assert place.mark == (x - 1, y - 1, x + 1, y + 1)
@@ -307,11 +307,83 @@ def test_labels_avoid_landmarks_and_the_airport_code():
             assert not any(overlaps(place.label, lm) for lm in result.landmarks)
 
 
-def test_airport_code_and_badges_keep_off_place_labels():
+def test_traffic_is_placed_as_without_places():
+    scene = cluster_scene()
+    _, plain = draw_with(CONFIG, scene)
+    _, with_names = draw_with(with_places(WINTERTHUR, RAPPERSWIL, BADEN), scene)
+    assert [b.box for b in with_names.badges] == [b.box for b in plain.badges]
+    assert [b.leader for b in with_names.badges] == [b.leader for b in plain.badges]
+    assert with_names.landmarks == plain.landmarks  # the airport code included
+    assert with_names.markers == plain.markers
+
+
+def test_names_keep_off_all_traffic():
     scene = cluster_scene()
     _, result = draw_with(with_places(WINTERTHUR, RAPPERSWIL, BADEN), scene)
-    labels = [r for p in result.places for r in (p.mark, p.label) if r]
-    for badge in result.badges:
-        assert not any(overlaps(badge.box, r) for r in labels)
-    code = result.landmarks[-1]
-    assert not any(overlaps(code, r) for r in labels)
+    labels = [p.label for p in result.places if p.label]
+    for rect in (*(b.box for b in result.badges), result.landmarks[-1]):
+        assert not any(overlaps(rect, label) for label in labels)
+    for marker in result.markers.values():
+        x, y = marker.centre
+        assert not any(overlaps((x, y, x, y), label) for label in labels)
+
+
+def usual_label(config):
+    return empty_draw(config)[1].places[0].label
+
+
+def place_at(bearing, dist_km):
+    lat, lon = destination(CONFIG.location.latitude, CONFIG.location.longitude, bearing, dist_km)
+    return ("SPOT", lat, lon)
+
+
+def test_quiet_scene_puts_names_on_usual_sides():
+    config = with_places(place_at(100, 20), RAPPERSWIL)
+    _, quiet = empty_draw(config)
+    _, busy_elsewhere = draw_with(config, scene_of([near_airport("q1", 340, 30, 90)]))
+    assert [p.label for p in quiet.places] == [p.label for p in busy_elsewhere.places]
+    first = quiet.places[0]
+    assert first.label is not None and first.label[0] > first.mark[2]  # right: the usual side
+    assert quiet.places[1].label is not None
+
+
+def test_name_moves_when_its_usual_side_is_crossed():
+    config = with_places(place_at(120, 30))
+    usual = usual_label(config)
+    assert usual is not None
+    cx, cy = (usual[0] + usual[2]) // 2, (usual[1] + usual[3]) // 2
+    plane = _aircraft_at_pixel("x1", cx, cy)
+    _, result = draw_with(config, scene_of([plane]))
+    (place,) = result.places
+    assert place.label is not None and place.label != usual
+
+
+def _aircraft_at_pixel(icao, x, y):
+    from zurich_air.processing.geo import destination as dest
+
+    k = LAYOUT.radar_radius / CONFIG.radar.range_km
+    east, north = (x - LAYOUT.radar_cx) / k, (LAYOUT.radar_cy - y) / k
+    dist = math.hypot(east, north)
+    bearing = math.degrees(math.atan2(east, north)) % 360
+    lat, lon = dest(CONFIG.location.latitude, CONFIG.location.longitude, bearing, dist)
+    return Aircraft(icao, lat, lon, track_deg=90, callsign=f"T{icao}")
+
+
+def test_surrounded_name_is_left_out_but_the_mark_stays():
+    config = with_places(place_at(120, 30))
+    usual = usual_label(config)
+    assert usual is not None
+    mark = empty_draw(config)[1].places[0].mark
+    x, y = (mark[0] + mark[2]) // 2, (mark[1] + mark[3]) // 2
+    ring = [
+        _aircraft_at_pixel(f"s{i}", x + dx, y + dy)
+        for i, (dx, dy) in enumerate(
+            [(35, 0), (-35, 0), (0, -6), (0, 6), (15, -6), (15, 6), (-15, -6), (-15, 6)]
+        )
+    ]
+    image, result = draw_with(config, scene_of([], ring))
+    (place,) = result.places
+    assert place.label is None
+    assert image.getpixel((x - 1, y - 1)) == 0 or any(
+        image.getpixel((x + dx, y + dy)) == 0 for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+    )
