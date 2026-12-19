@@ -17,6 +17,7 @@ from zurich_air.processing.ranking import (
     rank,
     select_featured,
 )
+from zurich_air.processing.rotation import pin_reason
 
 CONFIG = Config()
 AIRPORT = (CONFIG.airport.latitude, CONFIG.airport.longitude)
@@ -93,6 +94,12 @@ def test_phase_component_rewards_closeness_to_the_airport():
 def test_type_component(type_code, expected):
     r = reason(ranking.notable_type, cruise(0, 10, "a", type_code=type_code))
     assert (r and (r.text, r.points)) == expected
+
+
+def test_vintage_types_join_the_notable_ones():
+    ju = at(90, 10, type_code="JU52")
+    assert reason(ranking.notable_type, ju) == ranking.Reason("vintage JU52", W.notable_type)
+    assert pin_reason(ju) == "vintage"
 
 
 def test_helicopter_rescue_military_and_interesting_components():

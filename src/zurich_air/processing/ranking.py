@@ -28,7 +28,13 @@ from dataclasses import dataclass
 from zurich_air.config import Config
 from zurich_air.data.aircraft import Aircraft
 from zurich_air.data.readsb import EMERGENCY_SQUAWKS
-from zurich_air.data.reference import NOTABLE_TYPES, WIDEBODY_TYPES, is_helicopter, is_rescue
+from zurich_air.data.reference import (
+    NOTABLE_TYPES,
+    VINTAGE_TYPES,
+    WIDEBODY_TYPES,
+    is_helicopter,
+    is_rescue,
+)
 from zurich_air.processing.filtering import is_airborne_or_wanted
 from zurich_air.processing.geo import distance_km
 from zurich_air.processing.phase import Phase, flight_phase
@@ -102,6 +108,8 @@ def notable_type(f: Facts, config: Config) -> Reason | None:
     weights = config.ranking.weights
     if code in NOTABLE_TYPES:
         return Reason(f"notable {code}", weights.notable_type)
+    if code in VINTAGE_TYPES:  # historic aircraft join the notable ones
+        return Reason(f"vintage {code}", weights.notable_type)
     if code in WIDEBODY_TYPES:
         return Reason(f"widebody {code}", weights.widebody)
     return None

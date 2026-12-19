@@ -222,6 +222,22 @@ def test_explain_snapshot_sequence_carries_the_flight_list(tmp_path, capsys):
     assert "featured before +15" in capsys.readouterr().out
 
 
+def test_explain_snapshot_sequence_carries_the_rotation(tmp_path, capsys):
+    config = tmp_path / "config.toml"
+    config.write_text("[ranking]\nrotate = true\n[aircraft]\nfeatured = 2\n")
+    later = json.loads(FIXTURE.read_text())
+    later["now"] += 120_000  # the next rotation window
+    second = tmp_path / "later.json"
+    second.write_text(json.dumps(later))
+    for snapshots, rotating in (([FIXTURE], "SWR001"), ([FIXTURE, second], "EZS002")):
+        assert main(["explain", "--config", str(config), "--snapshot", *map(str, snapshots)]) == 0
+        rows = [line.split()[:3] for line in capsys.readouterr().out.splitlines()]
+        assert rows[rows.index(["#", "ROW", "FLIGHT"]) + 1 :][:2] == [
+            ["1", "pin:helicopter", "HB-ZZZ"],
+            ["2", "rotating", rotating],
+        ]
+
+
 def test_explain_marks_the_end_of_the_flight_list(tmp_path, capsys):
     config = tmp_path / "config.toml"
     config.write_text("[aircraft]\nfeatured = 1\n")
@@ -268,6 +284,16 @@ def test_explain_scene_ranks_synthetic_traffic_offline(monkeypatch, capsys):
     first = lines[lines.index(header) + 1]
     assert first.split()[:3] == ["1", "UAE87", "A388"]
     assert sum("not featured" in line for line in lines) == 1
+
+
+def test_explain_shows_pinned_and_rotating_rows(tmp_path, capsys):
+    path = tmp_path / "config.toml"
+    path.write_text("[ranking]\nrotate = true\n")
+    assert main(["explain", "--scene", "typical", "--config", str(path)]) == 0
+    out = capsys.readouterr().out
+    line = {row.split()[2]: row for row in out.splitlines() if row[:3].strip().isdigit()}
+    assert "pin:notable" in line["UAE87"] and "pin:helicopter" in line["SAZ3"]
+    assert "rotating" in line["SWR8"] and "ROW" in out
 
 
 def test_explain_every_scene(monkeypatch, capsys):

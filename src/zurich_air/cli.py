@@ -37,6 +37,7 @@ from zurich_air.pipeline import build_scene
 from zurich_air.processing.filtering import visible_aircraft
 from zurich_air.processing.history import TrackHistory
 from zurich_air.processing.ranking import Candidate, rank
+from zurich_air.processing.rotation import PIN_ORDER, RotationState, select_rows
 from zurich_air.processing.route_check import VerifiedRoute
 from zurich_air.processing.runways import RunwayUse
 from zurich_air.rendering import formatting
@@ -48,6 +49,7 @@ LOG_LEVELS = ("debug", "info", "warning", "error")
 CONSOLE_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 JOURNAL_FORMAT = "%(levelname)s %(name)s: %(message)s"  # journald adds the time itself
 SNAPSHOT_LABEL = "SNAPSHOT"  # footer attribution of saved responses, unless told otherwise
+ROW_WIDTH = max(len(f"pin:{reason}") for reason in PIN_ORDER)  # explain's ROW column
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -306,21 +308,44 @@ def explain_ranking(
     as the live app does. *runways* and *weather*, if known, head the table as the footer
     shows them. With *route_lookup* (callsign -> scheduled route) the ROUTE column shows
     each verified route, and a line under a row says why a scheduled route was rejected.
+
+    With ``ranking.rotate`` the earlier snapshots also carry the rotation forward, and a
+    ROW column says which rows are pinned (``pin:<reason>``) and which rotate; the rows
+    come first in display order, then the other candidates by score.
     """
     extras = Extras(config, route_table=RouteLookupTable(route_lookup)) if route_lookup else None
     previous: list[str] = []
+    rotation: RotationState | None = None
     for snapshot in snapshots[:-1]:
-        scene = build_scene(snapshot, None, config, snapshot.timestamp, None, previous)
-        previous = [a.icao for a in scene.featured]
+        scene = build_scene(
+            snapshot, None, config, snapshot.timestamp, None, previous, rotation=rotation
+        )
+        previous, rotation = [a.icao for a in scene.featured], scene.rotation
         if extras is not None:
             extras.routes(scene.aircraft, scene.featured, snapshot.timestamp)
     snapshot = snapshots[-1]
     aircraft = visible_aircraft(snapshot.aircraft, config)
     candidates = rank(aircraft, config, previous)
-    featured = config.aircraft.featured
+    rotate = config.ranking.rotate
+    roles: dict[str, str] = {}  # ICAO -> the ROW column, when rotating
+    if rotate:
+        state = RotationState() if rotation is None else rotation
+        listed, pinned, _ = select_rows(candidates, config, previous, state, snapshot.timestamp)
+        for c in listed:
+            icao = c.aircraft.icao
+            roles[icao] = f"pin:{pinned[icao]}" if icao in pinned else "rotating"
+        others = sorted(
+            (c for c in candidates if c.aircraft.icao not in roles), key=lambda c: c.sort_key
+        )
+        candidates = listed + others
+    else:
+        listed = candidates[: config.aircraft.featured]
     if extras is not None:
-        listed = [c.aircraft for c in candidates[:featured]]
-        extras.routes(aircraft, listed, snapshot.timestamp)
+        extras.routes(aircraft, [c.aircraft for c in listed], snapshot.timestamp)
+
+    def lead(number: object, role: str = "") -> str:
+        """The # column, and the ROW column when rotating."""
+        return f"{number:>3}  " + (f"{role:<{ROW_WIDTH}}  " if rotate else "")
 
     when = snapshot.timestamp.astimezone(ZoneInfo(config.location.timezone))
     withheld = sum(a.privacy for a in aircraft)
@@ -329,25 +354,25 @@ def explain_ranking(
         f"radar, {withheld} withheld for privacy (LADD/PIA)",
         *_airport_lines(weather, runways, config),
         "",
-        f"{'#':>3}  {'FLIGHT':<9} {'TYPE':<5} {'ALT':>8} {config.airport.code:>6}  "
+        f"{lead('#', 'ROW')}{'FLIGHT':<9} {'TYPE':<5} {'ALT':>8} {config.airport.code:>6}  "
         f"{'PHASE':<5}  {'ROUTE':<9}  {'SCORE':>5}  REASONS",
     ]
     for i, c in enumerate(candidates, start=1):
-        if i == featured + 1:
-            lines.append(f"{'':>3}  {'-' * 40} not featured")
+        if i == len(listed) + 1:
+            lines.append(f"{lead('')}{'-' * 40} not featured")
         a = c.aircraft
         altitude = "GND" if a.on_ground else "-" if a.altitude_ft is None else f"{a.altitude_ft} ft"
         phase = {"arrival": "ARR", "departure": "DEP"}.get(c.phase or "", "")
         route, rejected = _explain_route(c, extras, route_lookup, config)
         reasons = ", ".join(str(r) for r in c.reasons if round(r.points))
         lines.append(
-            f"{i:>3}  {a.label:<9} {a.type_code or '-':<5} {altitude:>8} "
+            f"{lead(i, roles.get(a.icao, ''))}{a.label:<9} {a.type_code or '-':<5} {altitude:>8} "
             f"{c.airport_km:>3.0f} km  {phase:<5}  {route:<9}  {c.score:>5.0f}  {reasons}"
         )
         if rejected:
-            lines.append(f"{'':>3}  {'':<9} {rejected}")
+            lines.append(f"{lead('')}{'':<9} {rejected}")
     if not candidates:
-        lines.append(f"{'':>3}  (no candidates)")
+        lines.append(f"{lead('')}(no candidates)")
     return "\n".join(lines)
 
 

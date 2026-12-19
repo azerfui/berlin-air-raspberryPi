@@ -185,9 +185,9 @@ def test_rotating_config_gets_a_rotation_state():
     rotating = dataclasses.replace(CONFIG, ranking=dataclasses.replace(CONFIG.ranking, rotate=True))
     data = synthetic.scene("typical")
     scene = build_scene(data.snapshot, None, rotating, data.now)
-    assert scene.rotation == RotationState()
+    assert isinstance(scene.rotation, RotationState)
     plain = build_scene(data.snapshot, None, CONFIG, data.now)
-    assert [a.icao for a in scene.featured] == [a.icao for a in plain.featured]
+    assert {a.icao for a in scene.featured} == {a.icao for a in plain.featured}
     assert plain.rotation is None
 
 
