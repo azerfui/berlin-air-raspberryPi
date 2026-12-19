@@ -1,4 +1,5 @@
 import dataclasses
+from datetime import date
 
 from zurich_air.cli import preview_scene
 from zurich_air.config import Config, DisplayConfig
@@ -44,3 +45,12 @@ def test_footer_falls_back_to_the_airport_line_when_the_overhead_does_not_fit(fo
     Renderer(config).render(long_status)
     left, _ = footer()
     assert not left.text.startswith("OVERHEAD") and left.text.startswith("LDG")
+
+
+def test_a_preview_date_does_not_change_how_fresh_the_data_is():
+    """Summer and winter dates give the same scene: no daylight-saving gap makes it stale."""
+    summer = preview_scene("typical", GERMAN, date(2027, 6, 24))
+    winter = preview_scene("typical", GERMAN, date(2027, 1, 6))
+    assert summer.status == winter.status == "live"
+    assert summer.updated_at is not None and winter.updated_at is not None
+    assert summer.now - summer.updated_at == winter.now - winter.updated_at

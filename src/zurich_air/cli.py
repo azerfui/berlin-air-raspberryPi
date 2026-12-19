@@ -489,7 +489,12 @@ def _on_date(data: synthetic.SyntheticScene, on: date | None) -> synthetic.Synth
     weather = data.weather
     if weather is not None:
         weather = dataclasses.replace(weather, observed_at=weather.observed_at + shift)
-    snapshot = dataclasses.replace(data.snapshot, timestamp=data.snapshot.timestamp + shift)
+    # Aware datetimes add wall-clock time in their own zone: go through UTC so that the age
+    # survives a daylight-saving change.
+    stamp = (data.snapshot.timestamp.astimezone(UTC) + shift).astimezone(
+        data.snapshot.timestamp.tzinfo
+    )
+    snapshot = dataclasses.replace(data.snapshot, timestamp=stamp)
     return dataclasses.replace(data, now=moved, snapshot=snapshot, weather=weather)
 
 
