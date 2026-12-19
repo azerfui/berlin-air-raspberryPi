@@ -377,3 +377,73 @@ def test_unwritable_cache_is_a_failure(tmp_path, clock):
 def test_invalid_limits_are_rejected(tmp_path):
     with pytest.raises(ValueError, match="invalid"):
         RouteTable(tmp_path, ttl_s=10, max_stale_s=5)
+
+
+def test_cache_writes_are_synced_to_disk(tmp_path, clock, monkeypatch):
+    import os
+    import stat
+
+    synced = []
+    real_fsync = os.fsync
+
+    def recording_fsync(fd):
+        synced.append(stat.S_ISDIR(os.fstat(fd).st_mode))
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", recording_fsync)
+    assert table(tmp_path, FakeOpener(FakeResponse(SWR_CSV)), clock).lookup("SWR8") is not None
+    # Data file and index, each followed by its directory.
+    assert synced == [False, True, False, True]
+
+
+def test_failed_directory_sync_is_tolerated(tmp_path, clock, monkeypatch):
+    import os
+    import stat
+
+    real_fsync = os.fsync
+
+    def fsync(fd):
+        if stat.S_ISDIR(os.fstat(fd).st_mode):
+            raise OSError("not supported")
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    assert table(tmp_path, FakeOpener(FakeResponse(SWR_CSV)), clock).lookup("SWR8") is not None
+
+
+def test_orphaned_temporary_files_are_removed_at_load(tmp_path, clock):
+    cache = tmp_path / "routes"
+    cache.mkdir()
+    (cache / ".SWR-all.csv.123.tmp").write_bytes(b"half")
+    (cache / f".{INDEX_NAME}.9.tmp").write_bytes(b"{")
+    (cache / "SWR-all.csv").write_bytes(b"callsign,airports\n")
+    table(tmp_path, FakeOpener(), clock)
+    assert [p.name for p in cache.iterdir()] == ["SWR-all.csv"]
+
+
+@pytest.mark.parametrize("content", [b"", b"SWR8,LSZH-KJFK\n"])
+def test_empty_or_headerless_data_file_is_fetched_again(tmp_path, clock, content):
+    opener = FakeOpener(FakeResponse(SWR_CSV), FakeResponse(SWR_CSV))
+    routes = table(tmp_path, opener, clock)
+    routes.lookup("SWR8")
+    (tmp_path / "routes" / "SWR-all.csv").write_bytes(content)
+    assert routes._find("SWR-all", "SWR8") is None
+    assert "SWR-all" not in routes._index
+    assert routes.lookup("SWR8") is not None
+    assert len(opener.requests) == 2
+
+
+def test_cached_routes_skips_empty_and_headerless_files(tmp_path):
+    cache = tmp_path / "routes"
+    cache.mkdir()
+    (cache / "AAA-all.csv").write_bytes(b"")
+    (cache / "BBB-all.csv").write_bytes(b"BBB1,LSZH-EGLL\n")
+    (cache / "SWR-all.csv").write_bytes(b"callsign,airports\nSWR8,LSZH-KJFK\n")
+    assert [r.callsign for r in cached_routes(cache)] == ["SWR8"]
+
+
+def test_truncated_index_loads_as_empty(tmp_path, clock):
+    cache = tmp_path / "routes"
+    cache.mkdir()
+    (cache / INDEX_NAME).write_text('{"version": 1, "files": {"SWR-all": {"fetc')
+    assert table(tmp_path, FakeOpener(), clock)._index == {}

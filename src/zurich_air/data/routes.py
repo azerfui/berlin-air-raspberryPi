@@ -233,6 +233,9 @@ class RouteTable:
         except OSError:
             self._index.pop(name, None)  # the file vanished: fetch it again later
             return None
+        if not data.startswith(_DATA_HEADER):  # empty or damaged: fetch it again later
+            self._index.pop(name, None)
+            return None
         needle = b"\n" + key.encode("ascii") + b","
         start = data.find(needle)
         if start < 0:
@@ -245,7 +248,16 @@ class RouteTable:
     def _data_path(self, name: str) -> Path:
         return self.cache_dir / f"{name}.csv"
 
+    def _remove_orphans(self) -> None:
+        """Delete temporary files a power cut left between writing and renaming."""
+        try:
+            for path in self.cache_dir.glob(".*.tmp"):
+                path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
     def _load_index(self) -> dict[str, _Entry]:
+        self._remove_orphans()
         try:
             raw = json.loads((self.cache_dir / INDEX_NAME).read_text(encoding="utf-8"))
             if raw.get("version") != INDEX_VERSION:
@@ -364,8 +376,11 @@ def cached_routes(cache_dir: Path) -> Iterator[Route]:
     directory has none."""
     for path in sorted(Path(cache_dir).glob("*.csv")):
         try:
-            lines = path.read_bytes().decode("ascii").splitlines()
+            data = path.read_bytes()
+            lines = data.decode("ascii").splitlines()
         except (OSError, UnicodeDecodeError):
+            continue
+        if not data.startswith(_DATA_HEADER):  # empty or damaged
             continue
         for line in lines[1:]:  # after the header
             callsign, _, airports = line.partition(",")
@@ -375,11 +390,32 @@ def cached_routes(cache_dir: Path) -> Iterator[Route]:
 
 
 def _write_atomic(path: Path, data: bytes) -> None:
-    """Replace *path* in one step, so a power cut never leaves half a file behind."""
+    """Replace *path* in one step, so a power cut never leaves half a file behind.
+
+    The data is synced to disk before the rename and the directory after it, so that the
+    new name never points at an empty file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
-        temporary.write_bytes(data)
+        with temporary.open("wb") as file:
+            file.write(data)
+            file.flush()
+            os.fsync(file.fileno())
         temporary.replace(path)
+        _sync_directory(path.parent)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def _sync_directory(directory: Path) -> None:
+    """Make a rename in *directory* durable; platforms that cannot sync one are skipped."""
+    try:
+        fd = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)

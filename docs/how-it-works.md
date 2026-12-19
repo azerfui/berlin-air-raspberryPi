@@ -708,7 +708,9 @@ a reader never sees half a file; keeping every frame (`--keep-frames`) would fil
 card at some 6 MB a day. The track history is bounded too (8 positions per aircraft, at
 most 2000 aircraft). The route cache holds one file per airline seen, a downloaded file of
 1 to 250 kB reduced to `callsign,airports` lines, each replaced in one step so that a power
-cut never leaves half a file behind.
+cut never leaves half a file behind. Each file is written to a temporary name, synced to
+the card and only then renamed, and leftover temporary files are deleted at start. A file
+that is empty or broken anyway is treated as missing and fetched again.
 
 **Starting without a synchronised clock.** The Pi has no battery-backed clock and boots
 with a time from the past until NTP corrects it over the network. The service waits for
