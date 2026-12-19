@@ -92,8 +92,12 @@ def header_texts(config: Config) -> list[tuple[str, str, bool]]:
 
 
 def welcome_problems(config: Config) -> list[tuple[str, str]]:
-    """``(key, problem)`` for each welcome-card text that does not fit (filled in later)."""
-    return []
+    """``(key, problem)`` for each welcome-card text that does not fit; none without a card."""
+    if config.welcome is None:
+        return []
+    from zurich_air.rendering import welcome  # here: welcome imports the config module
+
+    return welcome.welcome_problems(config, config.welcome)
 
 
 def problems(config: Config) -> list[tuple[str, str]]:
