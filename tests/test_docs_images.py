@@ -113,3 +113,11 @@ def test_callout_numbers_sit_in_the_margin_apart(docs):
         numbers.append((callout.number, x, y))
     for (n1, x1, y1), (n2, x2, y2) in itertools.combinations(numbers, 2):
         assert math.hypot(x2 - x1, y2 - y1) > 2 * r + 8, f"callouts {n1} and {n2} touch"
+
+
+def test_personal_touch_images(docs, images):
+    s = docs.ANATOMY_SCALE
+    assert size_of(images / "welcome.png") == (s * 400, s * 300)
+    assert size_of(images / "greeting.png") == (s * 400, s * 300)
+    for name in ("welcome.png", "greeting.png"):
+        assert (images / name).stat().st_size < 300_000

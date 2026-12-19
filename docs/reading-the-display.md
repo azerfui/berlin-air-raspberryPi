@@ -8,7 +8,9 @@ page explains everything on the screen. No technical knowledge needed.
 
 <sub>Rendered from synthetic data: every flight in these pictures is invented.</sub>
 
-1. **Title.** The place the radar is centred on.
+1. **Title.** The place the radar is centred on. On a special day it is replaced by a
+   greeting with a small picture (see
+   [Special days and the welcome card](#special-days-and-the-welcome-card)).
 2. **Live dot and clock.** The time of the last update. The dot is filled while fresh
    data is arriving and turns into a hollow ring when it is not (see
    [When something is different](#when-something-is-different)).
@@ -18,7 +20,7 @@ page explains everything on the screen. No technical knowledge needed.
 5. **Range rings.** The dotted rings are 20 km and 40 km from the centre; the solid edge
    is 60 km away.
 6. **Range.** How far the radar reaches: its edge is 60 km from the centre.
-7. **Zürich.** The small cross in the middle is the centre of Zürich.
+7. **The centre.** A small ring with a dot: the centre of Zürich, you are here.
 8. **Zürich Airport.** Its three runways, drawn a little larger than to scale so that
    you can make them out, and its code, ZRH. When aircraft crowd around the airport the
    code is left out rather than drawn half hidden.
@@ -78,7 +80,10 @@ Each row has two lines:
 - **Altitude**, with ▲ when the aircraft is climbing and ▼ when it is descending (by at
   least 300 feet per minute; no triangle: level flight, or not known). See
   [Units](#units).
-- **Airline and aircraft type**, such as `Emirates · A380`. When the row is too narrow
+- **Airline and aircraft type**, such as `Emirates · A380`. A star ★ in front of it marks
+  a type worth a look: a very large or rare one (A380, Boeing 747, An-124, Beluga, A400M
+  …) or a vintage one (DC-3, Ju 52, Spitfire …). Helicopters have no star: they already
+  have their own symbol on the radar. When the row is too narrow
   the display shortens this by meaning, never mid-word: `Swiss · A220-300`, then
   `Swiss · A220`, then `A220-300`, then `A220`. Whatever is unknown is left out; the
   display never guesses.
@@ -121,6 +126,13 @@ only move up when one above them leaves.
 
 Fewer than five aircraft around means fewer rows. The points can be tuned in the
 configuration; see [Configuration](configuration.md).
+
+**Rotation (optional).** On a quiet day the same five aircraft can stay on the list for
+an hour. With `ranking.rotate = true` the rows change in turn instead. Some aircraft
+always keep a row: emergencies, notable types, helicopters, air rescue, military and
+vintage aircraft. The remaining rows go to the other identified aircraft, the one shown
+least recently first, and change every `rotate_every_s` seconds (two minutes by default).
+Aircraft without a call sign or a type never rotate in. Rotation is off by default.
 
 ## Units
 
@@ -189,6 +201,15 @@ The left of the footer tells you how things stand at Zürich Airport:
 - **`QNH 1018`**: the air pressure in hectopascals that pilots set their altimeters to.
   High pressure (1030 and more) usually means settled weather, low (below 1000) unsettled.
 
+When an aircraft is almost exactly over the centre of Zürich (within 2.5 km and below
+3,000 m, both adjustable), the airport line gives way to a line about it for as long as
+it is there: `OVERHEAD: SWISS A220 → LHR`. With less room the route and then the type
+are left out; in German the word reads `ÜBER DEINEM HAUS`. Aircraft whose owners opted
+out of tracking are never named. `overhead_km = 0` turns the line off.
+
+With metric altitudes (`display.altitude_units = "metric"`) the wind is given in km/h:
+`270° 15 KM/H G33`.
+
 The weather is the airport's latest official report (a METAR), issued every half hour.
 When the line is too long, the least important parts are left out, starting at the end.
 Whatever is not known is left out too: without a recent report there is no weather, and
@@ -222,6 +243,51 @@ update after 06:00 comes on time.
 If the clock stops moving for longer than that, the display has stopped updating; an
 e-paper screen keeps its last picture even without power. See
 [Troubleshooting](troubleshooting.md).
+
+## Special days and the welcome card
+
+Both are off until they are set up in the configuration; see
+[`[days]`](configuration.md#days) and [`[welcome]`](configuration.md#welcome).
+
+**Special days.** On a day that matters (a national holiday, a birthday, a day of your
+own) the header shows a greeting with a small picture in place of the title. Several on
+one day take turns every 15 minutes. A countdown (`12 DAYS TO THE PARTY`) does the same
+for the days before an event. The bundled calendars cover Swiss and Zürich holidays,
+daylight saving time and the solstices, and anniversaries from the history of aviation.
+
+![The display on 24 December with the greeting HAPPY CHRISTMAS EVE and a small tree in the header, rendered from synthetic data](images/greeting.png)
+
+<sub>The same synthetic scene on 24 December with the Swiss calendar switched on.</sub>
+
+**The welcome card.** When the display is plugged in (within five minutes of the Pi starting, not
+when the service merely restarts) it shows a boarding pass for a couple of minutes, then the radar takes over. The card
+shows the passenger, the destination, the gate, a message and its signature. The date
+appears once the Pi has set its clock from the network, since it has no clock of its own;
+the card is redrawn to add it.
+
+![A boarding pass for the passenger ALEX from ZRH to WINTERTHUR, gate A1, with the message "Enjoy watching the planes", rendered from invented sample values](images/welcome.png)
+
+<sub>Rendered from invented sample values.</sub>
+
+To see either without waiting for the day, use `zurich-air preview --date 2026-12-24`
+(see [Development](development.md#previews)).
+
+**German.** With `display.language = "de"` the words on the screen that are not aviation
+vocabulary are in German, in Swiss spelling (`ss`, never `ß`): `KEINE DATEN SEIT 15:31`,
+`WARTEN AUF DATEN`, `KEINE FLUGZEUGE`, and the built-in greetings (`FROHE WEIHNACHTEN`).
+Call signs, `ARR`, `DEP`, `LDG`, units, `QNH` and the like stay English.
+
+## A printed manual
+
+`scripts/render-manual.py` writes an A4 user manual as a PDF for whoever lives with the
+display: the screen explained, the symbols, everyday use and the special days of the next
+twelve months.
+
+```sh
+uv run python scripts/render-manual.py --config config.toml --language de --out previews/manual.pdf
+```
+
+Without `--language` it follows `display.language`.
 
 ## Why some aircraft have no name
 

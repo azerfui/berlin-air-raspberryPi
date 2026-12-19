@@ -354,6 +354,15 @@ and updates resume. If the network works but `timedatectl` keeps showing
 `System clock synchronized: no`, the network may block time servers (NTP); try another
 network, or restart the time service with `sudo systemctl restart systemd-timesyncd`.
 
+### The welcome card shows no date
+
+The card leaves the date out until the Pi's clock has been set from the network by
+`systemd-timesyncd`, so that it never prints the time the Pi was last switched off; it is
+redrawn every 30 seconds to add it. If it never appears, the clock is not synchronised
+(see the entry on the system clock above), or the Pi does not use `systemd-timesyncd`:
+on a host that keeps time with chrony the card never shows a date. The rest of the
+display is not affected.
+
 ### The display says "NO AIRCRAFT"
 
 **Cause.** Usually not a fault: data arrives, but there is no aircraft within range that may

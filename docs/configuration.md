@@ -309,7 +309,7 @@ print the time it was last switched off.
 | `passenger` | required | The name on the card; may use `{name}`. |
 | `origin` | `""` | Where from. |
 | `destination` | `""` | Where to, for example `"WINTERTHUR"`. |
-| `gate` | `"1"` | The gate. |
+| `gate` | `"1"` | The gate. Must not be empty. |
 | `message` | `""` | A line of text on the card. |
 | `signed` | `""` | A signature below the message. |
 | `duration_s` | `120.0` | Seconds the card stays: 10 to 3600. |

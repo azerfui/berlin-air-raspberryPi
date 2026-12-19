@@ -44,8 +44,14 @@ src/zurich_air/
 ├── extras.py             weather, runways in use and verified routes; each fails soft
 ├── config.py             typed TOML configuration with defaults and validation
 ├── doctor.py             zurich-air doctor: the setup self-check
+├── i18n.py               the screen's words in English and German
 ├── schedule.py           when to update: whole intervals, quiet hours, clock sanity
 ├── systemd.py            sd_notify messages and journal-friendly logging
+├── days/
+│   ├── __init__.py       Greeting: a header text and its icon
+│   ├── select.py         today's greeting: personal days, countdowns, calendars
+│   ├── calendars.py      the built-in calendars and the aviation anniversaries
+│   └── dates.py          Easter, Advent, Sechseläuten, clock changes, solstices
 ├── data/
 │   ├── aircraft.py       Aircraft and TrafficSnapshot, the provider-independent model
 │   ├── provider.py       HTTP sources, fallback chain, backoff and rate limits
@@ -61,6 +67,7 @@ src/zurich_air/
 │   ├── history.py        recent positions for the trails
 │   ├── phase.py          arrival or departure, inferred conservatively
 │   ├── ranking.py        scores, reasons and the featured aircraft
+│   ├── rotation.py       pinned and rotating rows of the flight list
 │   ├── runways.py        runways in use, from aircraft lined up with them
 │   └── route_check.py    a route only when the aircraft is seen flying it
 ├── rendering/
@@ -69,6 +76,10 @@ src/zurich_air/
 │   ├── radar.py          scope, airport glyph, trails, markers, badge placement
 │   ├── flight_list.py    the numbered rows
 │   ├── symbols.py        aircraft sprites, badges, arrows, triangles
+│   ├── header.py         title or greeting, live dot and clock
+│   ├── footer.py         airport line or overhead line, data source
+│   ├── fit.py            header text widths: what fits beside the clock
+│   ├── welcome.py        the welcome card, a boarding pass
 │   ├── fonts.py          B612 and pixel-exact text helpers
 │   └── formatting.py     altitudes, descriptions, airport line, routes: short strings
 ├── display/
@@ -76,6 +87,7 @@ src/zurich_air/
 │   ├── base.py           the Display interface (show, close)
 │   └── mock.py           writes latest.png (and optionally every frame)
 └── assets/
+    ├── days/             aviation.toml: dated aviation anniversaries with sources
     ├── fonts/            B612-Regular.ttf and its licence (OFL)
     └── airports/         OurAirports airports and runways, and SOURCE.txt
 
@@ -83,6 +95,7 @@ tests/                    the pytest suite; conftest.py blocks the network, fixt
                           holds a readsb sample
 scripts/install-pi.sh     installs or updates Zurich Air on a Raspberry Pi
 scripts/render-docs-images.py  regenerates docs/images/
+scripts/render-manual.py       writes the printable user manual (PDF)
 scripts/update-airports.py     regenerates the bundled airport data
 system/zurich-air.service systemd unit template, filled in by the installer
 config.example.toml       every setting with its default
@@ -127,11 +140,12 @@ uv run zurich-air preview --scene busy --scale 3   # one scene, also at 3×
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--scene NAME` | `all` | Synthetic scene: `typical`, `busy`, `quiet`, `empty`, `degraded`, `stale` or `all`. |
+| `--scene NAME` | `all` | Synthetic scene: `typical`, `busy`, `quiet`, `empty`, `degraded`, `stale`, `welcome` (the welcome card, from `[welcome]` or a sample) or `all` (every traffic scene). |
 | `--snapshot FILE …` | | Saved readsb responses instead, oldest first: the last is rendered, the earlier ones only build up the trails. Cannot be combined with `--scene`. |
 | `--source-label TEXT` | `SNAPSHOT` | Attribution in the footer of a `--snapshot` render, e.g. `ADSB.FI`. |
 | `--config FILE` | built-in | Configuration to render with. |
 | `--out DIR` | `display.output_dir` | Output directory (`previews/`, which git ignores). |
+| `--date YYYY-MM-DD` | today's scene date | Render a synthetic scene as if on this local date, at the scene's time of day, to check special days, countdowns and the welcome card's date. Not for `--snapshot`; an invalid date is a usage error. |
 | `--scale N` | `1` | Also write an N× nearest-neighbour enlargement, `<name>@Nx.png`. |
 
 The files are named after the scene (`previews/typical.png`) or the last snapshot file.
@@ -229,6 +243,12 @@ regenerate them and include them in the pull request:
 
 ```sh
 uv run python scripts/render-docs-images.py
+```
+
+The user manual is a PDF drawn the same way, from a configuration:
+
+```sh
+uv run python scripts/render-manual.py --config config.toml [--language en|de] [--out FILE]
 ```
 
 ## Bundled airport data

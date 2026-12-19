@@ -1,6 +1,7 @@
 # Aviation anniversaries for the "aviation" calendar. Every entry cites a source that
 # states its date and year (source2 and note record the cross-check). Texts are English,
-# upper case, and may use {years}.
+# upper case. Each text carries its literal year; {years} (years since the event) is
+# optional and unused unless an entry puts it in its text.
 
 [[anniversary]]
 date = "01-07"
@@ -207,7 +208,7 @@ text = "1947 · SOUND BARRIER BROKEN"
 icon = "plane"
 source = "https://en.wikipedia.org/wiki/Bell_X-1"
 source2 = "https://airandspace.si.edu/collection-objects/bell-x-1/nasm_A19510007000"
-note = "Chuck Yeager, Bell X-1 'Glamorous Glennis', Mach 1.06. The X-1 is rocket-powered; the 'jet' icon is used for the visual."
+note = "Chuck Yeager, Bell X-1 'Glamorous Glennis', Mach 1.06. The X-1 is rocket-powered; the 'plane' icon is used for the visual."
 
 [[anniversary]]
 date = "10-22"

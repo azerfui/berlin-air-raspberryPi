@@ -41,6 +41,9 @@ anyone can make one.
 - **Honest about its data.** After 5 minutes without new data it says `NO DATA SINCE`;
   after 30 it clears the radar rather than show aircraft long gone. Whatever is not known
   is left out.
+- **Personal touches, all optional.** A greeting in the header on special days (holidays,
+  birthdays, countdowns), a boarding-pass welcome card when the display is plugged in, a
+  line when an aircraft is overhead, rotating rows on quiet days and German text.
 - **Quiet hours.** From 23:30 to 06:00 it updates every 10 minutes instead of every minute.
 - **Privacy.** Aircraft whose owners opted out of tracking (LADD) or fly with a privacy
   address (PIA) are never named and their routes never looked up: they stay anonymous
@@ -57,7 +60,7 @@ anyone can make one.
 ## Reading the display
 
 <p align="center">
-  <img src="docs/images/anatomy.png" width="600" alt="The display with fifteen numbered callouts: title, live dot and clock, aircraft count, north, range rings, range, Zürich, Zürich Airport, an aircraft, its trail, a number badge, a row of the flight list, a route, the airport line and the data source. Rendered from synthetic data.">
+  <img src="docs/images/anatomy.png" width="600" alt="The display with fifteen numbered callouts: title, live dot and clock, aircraft count, north, range rings, range, the centre, Zürich Airport, an aircraft, its trail, a number badge, a row of the flight list, a route, the airport line and the data source. Rendered from synthetic data.">
 </p>
 <p align="center"><sub>Rendered from synthetic data.</sub></p>
 

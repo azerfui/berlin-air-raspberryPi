@@ -12,6 +12,7 @@ see [Reading the display](reading-the-display.md); for every setting mentioned h
 - [One update, step by step](#one-update-step-by-step)
 - [Data freshness](#data-freshness)
 - [Choosing the five aircraft](#choosing-the-five-aircraft)
+- [Special days and the welcome card](#special-days-and-the-welcome-card)
 - [Runways in use](#runways-in-use)
 - [Routes, only when they check out](#routes-only-when-they-check-out)
 - [Weather](#weather)
@@ -309,6 +310,18 @@ when something worth showing does:
   leaves;
 - an emergency always goes to the top.
 
+With `ranking.rotate` on, `processing/rotation.py` takes over the choice of rows. The
+aircraft that are always worth a look are pinned: emergencies, notable types,
+helicopters, air rescue, military and vintage aircraft, in that order of priority and
+kept in the calm order above. The remaining rows are rotating. Time is cut into windows
+of `rotate_every_s`; within a window the rotating rows stay put, and a row whose aircraft
+leaves is refilled at once. At the start of a window the rows go to the identified
+aircraft (with a call sign or a type) that were shown least recently, ties broken by
+the usual score order, so over time every aircraft in a quiet sky gets its turn. More
+pinned aircraft than rows means the first ones in pin order get them; unidentified
+aircraft never rotate in. The state (which aircraft was shown when) is kept in memory
+for an hour and is not needed for a correct frame.
+
 ### Privacy
 
 Aircraft whose owners opted out of public tracking (LADD) or that fly with a temporary
@@ -357,6 +370,33 @@ it gets none (see [Routes](#routes-only-when-they-check-out)).
 Run `zurich-air explain` to see the same table for live traffic, a saved snapshot or
 another synthetic scene ([Development](development.md#explain-the-ranking)), and see
 [Configuration](configuration.md#tune-the-ranking) for adjusting the weights.
+
+## Special days and the welcome card
+
+Both live apart from the traffic and are off unless configured.
+
+**Special days.** `days/select.py` collects the greetings for the local date: personal
+days, then countdowns, then the enabled calendars (`days/calendars.py`, with the date
+rules in `days/dates.py`: Easter by the Gregorian computus, Sechseläuten, the Sundays of
+Advent, clock changes from the time zone's rules, solstices; the aviation anniversaries
+come from `assets/days/aviation.toml`, each with a cited source). When several fall on
+one day they alternate every 15 minutes, and the frame's header shows the greeting and
+its icon in place of the title. A yearly `02-29` is shown on 28 February in common years.
+Every text is checked against the header's room when the configuration is loaded.
+`zurich-air preview --date YYYY-MM-DD` renders a synthetic scene as if on that day.
+
+**Overhead.** When an aircraft is closer to the centre than `overhead_km` and below
+`overhead_ceiling_m`, the airport line of that frame is replaced by `OVERHEAD: ` and the
+operator, type and route, whatever of that fits. Privacy aircraft (LADD, PIA) are never
+named, exactly as they are never featured.
+
+**The welcome card.** At start, `App` reads the uptime from `/proc/uptime`. Below
+5 minutes (a power-up, not a service restart) and with a `[welcome]` table configured,
+it draws the boarding pass of `rendering/welcome.py` instead of the radar for
+`duration_s`, redrawing it every 30 seconds. The card has a DATE only when the clock is
+plausible and `/run/systemd/timesync/synchronized` exists, which systemd-timesyncd
+creates once it has set the clock. A host that synchronises with chrony or another
+daemon never creates it, so its card never shows a date; everything else is unaffected.
 
 ## Runways in use
 
@@ -541,7 +581,9 @@ radius of 112 px, so 60 km come to about 1.9 px per km.
 **Scale.** The outer ring is solid and marks `radar.range_km` (60 km). Dotted inner rings
 follow every `radar.ring_step_km` (20 km); their dots are 7 px apart, sparse enough to
 recede behind the traffic. Compass ticks sit inside the outer ring every 10°, longer at
-30° and 90°, with an `N` set into the ring at the top. A small cross marks the centre.
+30° and 90°, with an `N` set into the ring at the top. A small ring around a dot marks the centre; it
+is the one thing that is on the screen on every ordinary day, and the one to look for
+when an aircraft seems to be overhead.
 
 **Airport.** The runways from `airport.runways` are drawn as a glyph: the real layout,
 enlarged around its centre to a radius of 9 px, so that the runway directions can be

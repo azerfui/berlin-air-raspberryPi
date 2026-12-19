@@ -25,11 +25,12 @@ from zurich_air.cli import preview_scene
 from zurich_air.config import Config
 from zurich_air.data import synthetic
 from zurich_air.data.aircraft import Aircraft
+from zurich_air.days import Greeting
 from zurich_air.extras import Extras, RouteLookupTable
 from zurich_air.pipeline import build_scene
 from zurich_air.processing.geo import KM_PER_NM, RadarProjection, destination
 from zurich_air.processing.history import TrackHistory
-from zurich_air.rendering import formatting
+from zurich_air.rendering import fit, formatting
 from zurich_air.rendering.fonts import FONT_DIR, cap_height, font, text_width
 from zurich_air.rendering.layout import (
     CALLSIGN,
@@ -45,6 +46,7 @@ from zurich_air.rendering.layout import (
 )
 from zurich_air.rendering.radar import RadarPlot, draw_radar
 from zurich_air.rendering.renderer import Renderer, Scene
+from zurich_air.rendering.welcome import SAMPLE, render_welcome
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT = ROOT / "docs" / "images"
@@ -289,9 +291,7 @@ def anatomy_callouts(config: Config, scene: Scene) -> list[Callout]:
     # North's leader runs right, between the header rule and the ring, then up between the
     # title and the clock.
     beside_north = (north[2] + 2.5, north[1] + 2)
-    title_end = lay.margin + text_width(
-        f"{config.location.name.upper()}{formatting.SEPARATOR}LIVE AIR TRAFFIC", title, TRACKING
-    )
+    title_end = lay.margin + text_width(fit.title_text(config), title, TRACKING)
     north_up = (title_end + 15, beside_north[1])
 
     # A dot of the 40 km ring, down and to the left, where it is clear of traffic.
@@ -333,7 +333,7 @@ def anatomy_callouts(config: Config, scene: Scene) -> list[Callout]:
             7,
             "bottom",
             (
-                (cx + 3, cy - 3),
+                (cx + 4, cy - 4),
                 (cx + 7, cy - 7),
                 (between_radar_and_list, cy - 7),
                 (between_radar_and_list, below_list),
@@ -449,6 +449,30 @@ def render_anatomy(config: Config, out: Path) -> list[Path]:
     path = out / "anatomy.png"
     save_png(canvas, path, colors=48)
     return [path]
+
+
+# --- personal touches -------------------------------------------------------------------------
+
+
+def _save_screen(image: Image.Image, out: Path, name: str) -> list[Path]:
+    """*image* (a 1-bit screen) at the anatomy scale in e-paper tones, as ``out/name``."""
+    path = out / name
+    save_png(epaper(image, ANATOMY_SCALE).convert("RGB"), path, colors=8)
+    return [path]
+
+
+def render_welcome_doc(config: Config, out: Path) -> list[Path]:
+    """The welcome card with its sample values, for docs/reading-the-display.md."""
+    now = synthetic.scene("typical").now
+    return _save_screen(render_welcome(config, SAMPLE, now), out, "welcome.png")
+
+
+def render_greeting(config: Config, out: Path) -> list[Path]:
+    """The typical screen with a special day's greeting in the header."""
+    scene = dataclasses.replace(
+        typical_scene(config), greeting=Greeting("HAPPY CHRISTMAS EVE", "tree")
+    )
+    return _save_screen(Renderer(config).render(scene), out, "greeting.png")
 
 
 # --- states -----------------------------------------------------------------------------------
@@ -600,6 +624,8 @@ RENDERERS: dict[str, Callable[[Config, Path], list[Path]]] = {
     "preview": render_preview,
     "hero": render_hero,
     "anatomy": render_anatomy,
+    "welcome": render_welcome_doc,
+    "greeting": render_greeting,
     "states": render_states,
     "timelapse": render_timelapse,
 }
