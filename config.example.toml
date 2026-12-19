@@ -125,7 +125,8 @@ sechselaeuten = []          # ["2027-04-19"]: the date to use, in years the comp
 # easter_sunday = { text = "Happy Easter, {name}", icon = "egg" }
 
 # Your own days. A date is "MM-DD" every year, or "YYYY-MM-DD" once. The icon is one of
-# tree, cake, heart, rings, star, egg, swiss, candle, sun, moon, clock, plane, bell, gift, balloon.
+# tree, cake, heart, rings, star, egg, swiss, candle, sun, moon, clock, plane, bell, gift,
+# balloon, flower, leaf, crown.
 # [[days.personal]]
 # date = "05-17"
 # text = "Happy birthday, {name}"

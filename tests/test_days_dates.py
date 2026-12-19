@@ -1,5 +1,5 @@
 import itertools
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -115,3 +115,42 @@ def test_clock_changes_in_the_southern_hemisphere():  # Sydney: forward in Octob
         (date(2026, 4, 5), False),
         (date(2026, 10, 4), True),
     ]
+
+
+# Published equinox instants (UTC); the local Zurich date follows the zone's offset.
+EQUINOXES = [
+    (2024, datetime(2024, 3, 20, 3, 6, tzinfo=UTC), datetime(2024, 9, 22, 12, 44, tzinfo=UTC)),
+    (2025, datetime(2025, 3, 20, 9, 1, tzinfo=UTC), datetime(2025, 9, 22, 18, 19, tzinfo=UTC)),
+    (2026, datetime(2026, 3, 20, 14, 46, tzinfo=UTC), datetime(2026, 9, 23, 0, 5, tzinfo=UTC)),
+]
+
+
+@pytest.mark.parametrize(("year", "march", "september"), EQUINOXES)
+def test_equinox_instants(year, march, september):
+    for month, expected in ((3, march), (9, september)):
+        assert abs(dates.season_utc(year, month) - expected) <= timedelta(minutes=15)
+
+
+def test_equinoxes_in_zurich():
+    assert dates.equinoxes(2024, "Europe/Zurich") == (date(2024, 3, 20), date(2024, 9, 22))
+    assert dates.equinoxes(2025, "Europe/Zurich") == (date(2025, 3, 20), date(2025, 9, 22))
+    assert dates.equinoxes(2026, "Europe/Zurich") == (date(2026, 3, 20), date(2026, 9, 23))
+
+
+def test_equinox_date_follows_the_time_zone():  # 2026-09-23 00:05 UTC
+    assert dates.equinoxes(2026, "America/New_York")[1] == date(2026, 9, 22)
+
+
+@pytest.mark.parametrize(
+    ("year", "expected"),
+    [(2024, date(2024, 9, 16)), (2026, date(2026, 9, 14)), (2027, date(2027, 9, 13)),
+     (2029, date(2029, 9, 10))],
+)  # fmt: skip
+def test_knabenschiessen_is_the_monday_after_the_second_saturday_of_september(year, expected):
+    assert dates.knabenschiessen(year) == expected
+    assert expected.weekday() == dates.MONDAY
+
+
+def test_mothers_day_and_federal_fast_2027():
+    assert dates.nth_weekday(2027, 5, dates.SUNDAY, 2) == date(2027, 5, 9)
+    assert dates.nth_weekday(2027, 9, dates.SUNDAY, 3) == date(2027, 9, 19)

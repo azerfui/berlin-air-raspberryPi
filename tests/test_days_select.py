@@ -28,7 +28,10 @@ ZRH = ZoneInfo("Europe/Zurich")
 
 
 def test_yearly_entry_every_year():
-    assert greetings_on(date(2027, 5, 17), CFG) == [Greeting("HAPPY BIRTHDAY, ALEX", "cake")]
+    assert greetings_on(date(2027, 5, 17), CFG) == [
+        Greeting("HAPPY BIRTHDAY, ALEX", "cake"),
+        Greeting("HAPPY WHIT MONDAY", "sun"),  # the swiss calendar follows the personal day
+    ]
 
 
 def test_one_off_entry_only_on_its_date():

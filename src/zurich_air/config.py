@@ -39,7 +39,7 @@ CALENDAR_NAMES: tuple[str, ...] = ("swiss", "zurich", "seasons", "aviation")
 # Pictures that a special day or countdown may show beside its text in the header.
 ICON_NAMES: tuple[str, ...] = (
     "tree", "cake", "heart", "rings", "star", "egg", "swiss", "candle",
-    "sun", "moon", "clock", "plane", "bell", "gift", "balloon",
+    "sun", "moon", "clock", "plane", "bell", "gift", "balloon", "flower", "leaf", "crown",
 )  # fmt: skip
 
 # The built-in special days that ``[days.texts]`` can replace (aviation anniversaries cannot).
@@ -48,6 +48,9 @@ SPECIAL_DAY_IDS: tuple[str, ...] = (
     "swiss_national_day", "easter_sunday", "easter_monday", "fathers_day",
     "samichlaus", "sechselaeuten", "advent_1", "advent_2", "advent_3", "advent_4",
     "summer_time_begins", "summer_time_ends", "june_solstice", "december_solstice",
+    "epiphany", "good_friday", "ascension", "whit_sunday", "whit_monday", "mothers_day",
+    "federal_fast", "berchtolds_day", "labour_day", "knabenschiessen",
+    "march_equinox", "september_equinox",
 )  # fmt: skip
 
 # An ICAO location indicator such as "LSZH" (in any case).

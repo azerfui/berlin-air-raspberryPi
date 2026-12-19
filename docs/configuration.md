@@ -254,13 +254,25 @@ German text is shown with `display.language = "de"`.
 | `swiss` | 26 December | tree | HAPPY ST STEPHEN'S DAY | SCHÖNEN STEPHANSTAG |
 | `swiss` | 31 December | bell | HAPPY NEW YEAR'S EVE | GUTEN RUTSCH INS NEUE JAHR |
 | `swiss` | 1 January | star | HAPPY NEW YEAR | GUTES NEUES JAHR |
+| `swiss` | 6 January | crown | HAPPY EPIPHANY | SCHÖNEN DREIKÖNIGSTAG |
 | `swiss` | Easter Sunday (Gregorian computus) | egg | HAPPY EASTER | FROHE OSTERN |
 | `swiss` | Easter Monday | egg | HAPPY EASTER MONDAY | SCHÖNEN OSTERMONTAG |
+| `swiss` | Good Friday: two days before Easter Sunday | candle | GOOD FRIDAY | KARFREITAG |
+| `swiss` | Ascension Day: Easter Sunday + 39 days | sun | HAPPY ASCENSION DAY | SCHÖNE AUFFAHRT |
+| `swiss` | Pentecost: Easter Sunday + 49 days | sun | HAPPY PENTECOST | FROHE PFINGSTEN |
+| `swiss` | Whit Monday: Easter Sunday + 50 days | sun | HAPPY WHIT MONDAY | SCHÖNEN PFINGSTMONTAG |
+| `swiss` | Second Sunday of May | flower | HAPPY MOTHER'S DAY | ALLES GUTE ZUM MUTTERTAG |
 | `swiss` | First Sunday of June | heart | HAPPY FATHER'S DAY | ALLES GUTE ZUM VATERTAG |
 | `swiss` | 1 August | swiss | HAPPY SWISS NATIONAL DAY | ALLES GUTE ZUM NATIONALFEIERTAG |
+| `swiss` | Federal Fast: third Sunday of September | candle | HAPPY FEDERAL FAST DAY | SCHÖNEN BETTAG |
 | `zurich` | Sechseläuten: the third Monday of April, or the date in `days.sechselaeuten` | bell | HAPPY SECHSELÄUTEN | SCHÖNES SECHSELÄUTEN |
+| `zurich` | 2 January | star | HAPPY BERCHTOLD'S DAY | SCHÖNEN BERCHTOLDSTAG |
+| `zurich` | 1 May | flower | HAPPY LABOUR DAY | SCHÖNEN 1. MAI |
+| `zurich` | Knabenschiessen: the Monday after the second Saturday of September | star | KNABENSCHIESSEN TODAY | HEUTE IST KNABENSCHIESSEN |
 | `zurich` | 6 December | star | HAPPY ST NICHOLAS DAY | SCHÖNEN SAMICHLAUSTAG |
 | `zurich` | The four Sundays of Advent (the fourth is the last Sunday before 25 December) | candle | FIRST / SECOND / THIRD / FOURTH SUNDAY OF ADVENT | ERSTER / ZWEITER / DRITTER / VIERTER ADVENT |
+| `seasons` | March equinox (astronomical, local date) | flower | FIRST DAY OF SPRING | FRÜHLINGSANFANG |
+| `seasons` | September equinox | leaf | FIRST DAY OF AUTUMN | HERBSTANFANG |
 | `seasons` | The day the clocks go forward (from the time zone's rules) | clock | SUMMER TIME BEGINS | BEGINN DER SOMMERZEIT |
 | `seasons` | The day the clocks go back | clock | SUMMER TIME ENDS | ENDE DER SOMMERZEIT |
 | `seasons` | June solstice (astronomical, local date) | sun | LONGEST DAY OF THE YEAR | LÄNGSTER TAG DES JAHRES |
@@ -268,7 +280,7 @@ German text is shown with `display.language = "de"`.
 | `aviation` | Anniversaries from the bundled list; the text names the year | plane and others | English only | English only |
 
 South of the equator (`location.latitude` below 0) the two solstice rows swap their text
-and icon. The `seasons` clock changes follow `location.timezone`, so a zone without
+and icon, and so do the two equinox rows (March is the first day of autumn). The `seasons` clock changes follow `location.timezone`, so a zone without
 daylight saving time has none. Aviation anniversaries stay English in both languages. When
 several things fall on the same day, the header shows them in turn.
 
@@ -294,6 +306,18 @@ easter_sunday = { text = "Happy Easter, {name}", icon = "egg" }
 | 26 December | `st_stephens_day` |
 | 31 December | `new_years_eve` |
 | 1 January | `new_years_day` |
+| 6 January | `epiphany` |
+| Good Friday | `good_friday` |
+| Ascension Day | `ascension` |
+| Pentecost | `whit_sunday` |
+| Whit Monday | `whit_monday` |
+| Second Sunday of May | `mothers_day` |
+| Federal Fast | `federal_fast` |
+| 2 January (Zürich) | `berchtolds_day` |
+| 1 May (Zürich) | `labour_day` |
+| Knabenschiessen | `knabenschiessen` |
+| March equinox | `march_equinox` |
+| September equinox | `september_equinox` |
 | Easter Sunday | `easter_sunday` |
 | Easter Monday | `easter_monday` |
 | First Sunday of June | `fathers_day` |
@@ -317,7 +341,7 @@ Your own days, one table per day.
 | --- | --- | --- |
 | `date` | required | `"MM-DD"` for every year (`"02-29"` is shown on 28 February in other years), or `"YYYY-MM-DD"` for one day only. Unquoted TOML dates are accepted. |
 | `text` | required | The header text, shown upper case. May use `{name}`. Must fit beside the clock together with its icon. |
-| `icon` | `"star"` | The picture beside it: `tree`, `cake`, `heart`, `rings`, `star`, `egg`, `swiss`, `candle`, `sun`, `moon`, `clock`, `plane`, `bell`, `gift` or `balloon`. |
+| `icon` | `"star"` | The picture beside it: `tree`, `cake`, `heart`, `rings`, `star`, `egg`, `swiss`, `candle`, `sun`, `moon`, `clock`, `plane`, `bell`, `gift`, `balloon`, `flower`, `leaf` or `crown`. |
 | `from_year` | none | Yearly days only: the first year the day is shown, for example an anniversary that starts in 2030. |
 | `until_year` | none | Yearly days only: the last year it is shown (inclusive). Not before `from_year`. Either key on a `"YYYY-MM-DD"` day is an error. |
 

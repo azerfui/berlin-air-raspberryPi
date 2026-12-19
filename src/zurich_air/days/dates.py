@@ -1,4 +1,4 @@
-"""Computed calendar dates: Easter, Advent, solstices, clock changes (pure, no config)."""
+"""Computed calendar dates: Easter, Advent, equinoxes, solstices, clock changes (no config)."""
 
 from __future__ import annotations
 
@@ -7,11 +7,14 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-MONDAY, SUNDAY = 0, 6
+MONDAY, SATURDAY, SUNDAY = 0, 5, 6
 
-# Meeus, Astronomical Algorithms, 2nd ed., ch. 27: mean JDE of the June and December
-# solstices (table 27.B, valid for years 1000 to 3000) as polynomials in Y = (year - 2000) / 1000.
+# Meeus, Astronomical Algorithms, 2nd ed., ch. 27: mean JDE of the equinoxes and solstices
+# (table 27.B, valid for years 1000 to 3000) as polynomials in Y = (year - 2000) / 1000,
+# by month: March and September equinox, June and December solstice.
 _JDE0 = {
+    3: (2451623.80984, 365242.37404, 0.05169, -0.00411, -0.00057),
+    9: (2451810.21715, 365242.01767, -0.11575, 0.00337, 0.00078),
     6: (2451716.56767, 365241.62603, 0.00325, 0.00888, -0.00030),
     12: (2451900.05952, 365242.74049, -0.06223, -0.00823, 0.00032),
 }
@@ -105,7 +108,8 @@ def _is_leap(year: int) -> bool:
     return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
 
 
-def _solstice_utc(year: int, month: int) -> datetime:
+def season_utc(year: int, month: int) -> datetime:
+    """The instant (UTC) of the equinox or solstice of *month* (3, 6, 9 or 12) in *year*."""
     y = (year - 2000) / 1000
     jde0 = sum(c * y**i for i, c in enumerate(_JDE0[month]))
     t = (jde0 - 2451545.0) / 36525
@@ -121,8 +125,20 @@ def _solstice_utc(year: int, month: int) -> datetime:
 def solstices(year: int, timezone: str) -> tuple[date, date]:
     """Local dates of the June and December solstices in *timezone*."""
     zone = ZoneInfo(timezone)
-    june, december = (_solstice_utc(year, m).astimezone(zone).date() for m in (6, 12))
+    june, december = (season_utc(year, m).astimezone(zone).date() for m in (6, 12))
     return june, december
+
+
+def equinoxes(year: int, timezone: str) -> tuple[date, date]:
+    """Local dates of the March and September equinoxes in *timezone*."""
+    zone = ZoneInfo(timezone)
+    march, september = (season_utc(year, m).astimezone(zone).date() for m in (3, 9))
+    return march, september
+
+
+def knabenschiessen(year: int) -> date:
+    """Knabenschiessen: the Monday after the second Saturday of September."""
+    return nth_weekday(year, 9, SATURDAY, 2) + timedelta(days=2)
 
 
 def clock_changes(year: int, timezone: str) -> list[tuple[date, bool]]:

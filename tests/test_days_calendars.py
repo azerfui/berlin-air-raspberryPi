@@ -48,8 +48,10 @@ def test_seasons_swap_south_of_the_equator():
 
 def test_seasons_in_zurich_2026():
     assert calendar_days("seasons", 2026, Config()) == [
+        (date(2026, 3, 20), Greeting("FIRST DAY OF SPRING", "flower")),
         (date(2026, 3, 29), Greeting("SUMMER TIME BEGINS", "clock")),
         (date(2026, 6, 21), Greeting("LONGEST DAY OF THE YEAR", "sun")),
+        (date(2026, 9, 23), Greeting("FIRST DAY OF AUTUMN", "leaf")),
         (date(2026, 10, 25), Greeting("SUMMER TIME ENDS", "clock")),
         (date(2026, 12, 21), Greeting("SHORTEST DAY OF THE YEAR", "moon")),
     ]
@@ -63,12 +65,71 @@ def test_every_builtin_text_fits_the_header(language, south):
     )
     config = Config(location=location, display=DisplayConfig(language=language))
     for name in ("swiss", "zurich", "seasons"):
-        for year in (2026, 2027):
+        for year in (2026, 2027, 2029):
             for _, greeting in calendar_days(name, year, config):
                 assert greeting.text == greeting.text.upper() and "ß" not in greeting.text
                 assert fit.header_width(greeting.text, icon=True) <= fit.header_room(400), (
                     greeting.text
                 )
+
+
+def test_new_swiss_days_2027():
+    entries = dict(calendar_days("swiss", 2027, Config()))
+    assert entries[date(2027, 1, 6)] == Greeting("HAPPY EPIPHANY", "crown")
+    assert entries[date(2027, 3, 26)] == Greeting("GOOD FRIDAY", "candle")
+    assert entries[date(2027, 5, 6)] == Greeting("HAPPY ASCENSION DAY", "sun")
+    assert entries[date(2027, 5, 9)] == Greeting("HAPPY MOTHER'S DAY", "flower")
+    assert entries[date(2027, 5, 16)] == Greeting("HAPPY PENTECOST", "sun")
+    assert entries[date(2027, 5, 17)] == Greeting("HAPPY WHIT MONDAY", "sun")
+    assert entries[date(2027, 9, 19)] == Greeting("HAPPY FEDERAL FAST DAY", "candle")
+    de = dict(calendar_days("swiss", 2027, german()))
+    assert de[date(2027, 1, 6)] == Greeting("SCHÖNEN DREIKÖNIGSTAG", "crown")
+    assert de[date(2027, 3, 26)].text == "KARFREITAG"
+    assert de[date(2027, 5, 6)].text == "SCHÖNE AUFFAHRT"
+    assert de[date(2027, 5, 9)].text == "ALLES GUTE ZUM MUTTERTAG"
+    assert de[date(2027, 5, 16)].text == "FROHE PFINGSTEN"
+    assert de[date(2027, 5, 17)].text == "SCHÖNEN PFINGSTMONTAG"
+    assert de[date(2027, 9, 19)].text == "SCHÖNEN BETTAG"
+
+
+def test_new_zurich_days():
+    en = dict(calendar_days("zurich", 2027, Config()))
+    assert en[date(2027, 1, 2)] == Greeting("HAPPY BERCHTOLD'S DAY", "star")
+    assert en[date(2027, 5, 1)] == Greeting("HAPPY LABOUR DAY", "flower")
+    assert en[date(2027, 9, 13)] == Greeting("KNABENSCHIESSEN TODAY", "star")
+    de = dict(calendar_days("zurich", 2027, german()))
+    assert de[date(2027, 1, 2)].text == "SCHÖNEN BERCHTOLDSTAG"
+    assert de[date(2027, 5, 1)].text == "SCHÖNEN 1. MAI"
+    assert de[date(2027, 9, 13)].text == "HEUTE IST KNABENSCHIESSEN"
+
+
+def test_equinoxes_in_the_seasons_calendar():
+    north = dict(calendar_days("seasons", 2026, Config()))
+    assert north[date(2026, 3, 20)] == Greeting("FIRST DAY OF SPRING", "flower")
+    assert north[date(2026, 9, 23)] == Greeting("FIRST DAY OF AUTUMN", "leaf")
+    sydney = Config(
+        location=LocationConfig(
+            name="Sydney", latitude=-33.87, longitude=151.21, timezone="Australia/Sydney"
+        ),
+        display=DisplayConfig(language="de"),
+    )
+    south = dict(calendar_days("seasons", 2026, sydney))
+    assert south[date(2026, 3, 21)] == Greeting("HERBSTANFANG", "leaf")
+    assert south[date(2026, 9, 23)] == Greeting("FRÜHLINGSANFANG", "flower")
+
+
+def test_every_new_day_has_an_id_and_can_be_overridden():
+    new = {
+        "epiphany", "good_friday", "ascension", "whit_sunday", "whit_monday", "mothers_day",
+        "federal_fast", "berchtolds_day", "labour_day", "knabenschiessen", "march_equinox",
+        "september_equinox",
+    }  # fmt: skip
+    assert new <= set(SPECIAL_DAY_IDS)
+    ids = {
+        i for name in ("swiss", "zurich", "seasons")
+        for _, i, _ in calendars.calendar_entries(name, 2027, Config())
+    }  # fmt: skip
+    assert set(SPECIAL_DAY_IDS) <= ids | {"summer_time_begins", "summer_time_ends"}
 
 
 ANNIVERSARY = (

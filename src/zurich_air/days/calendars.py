@@ -33,6 +33,7 @@ _FIXED: dict[str, list[tuple[str, tuple[int, int], str, _Text]]] = {
             ("HAPPY NEW YEAR'S EVE", "GUTEN RUTSCH INS NEUE JAHR"),
         ),
         ("new_years_day", (1, 1), "star", ("HAPPY NEW YEAR", "GUTES NEUES JAHR")),
+        ("epiphany", (1, 6), "crown", ("HAPPY EPIPHANY", "SCHÖNEN DREIKÖNIGSTAG")),
         (
             "swiss_national_day",
             (8, 1),
@@ -40,13 +41,24 @@ _FIXED: dict[str, list[tuple[str, tuple[int, int], str, _Text]]] = {
             ("HAPPY SWISS NATIONAL DAY", "ALLES GUTE ZUM NATIONALFEIERTAG"),
         ),
     ],
-    "zurich": [("samichlaus", (12, 6), "star", ("HAPPY ST NICHOLAS DAY", "SCHÖNEN SAMICHLAUSTAG"))],
+    "zurich": [
+        ("samichlaus", (12, 6), "star", ("HAPPY ST NICHOLAS DAY", "SCHÖNEN SAMICHLAUSTAG")),
+        ("berchtolds_day", (1, 2), "star", ("HAPPY BERCHTOLD'S DAY", "SCHÖNEN BERCHTOLDSTAG")),
+        ("labour_day", (5, 1), "flower", ("HAPPY LABOUR DAY", "SCHÖNEN 1. MAI")),
+    ],
 }
 _EASTER: list[tuple[str, int, str, _Text]] = [
     ("easter_sunday", 0, "egg", ("HAPPY EASTER", "FROHE OSTERN")),
     ("easter_monday", 1, "egg", ("HAPPY EASTER MONDAY", "SCHÖNEN OSTERMONTAG")),
+    ("good_friday", -2, "candle", ("GOOD FRIDAY", "KARFREITAG")),
+    ("ascension", 39, "sun", ("HAPPY ASCENSION DAY", "SCHÖNE AUFFAHRT")),
+    ("whit_sunday", 49, "sun", ("HAPPY PENTECOST", "FROHE PFINGSTEN")),
+    ("whit_monday", 50, "sun", ("HAPPY WHIT MONDAY", "SCHÖNEN PFINGSTMONTAG")),
 ]
 _FATHERS_DAY: _Text = ("HAPPY FATHER'S DAY", "ALLES GUTE ZUM VATERTAG")
+_MOTHERS_DAY: _Text = ("HAPPY MOTHER'S DAY", "ALLES GUTE ZUM MUTTERTAG")
+_FEDERAL_FAST: _Text = ("HAPPY FEDERAL FAST DAY", "SCHÖNEN BETTAG")
+_KNABENSCHIESSEN: _Text = ("KNABENSCHIESSEN TODAY", "HEUTE IST KNABENSCHIESSEN")
 _SECHSELAEUTEN: _Text = ("HAPPY SECHSELÄUTEN", "SCHÖNES SECHSELÄUTEN")
 _ADVENT: list[_Text] = [
     ("FIRST SUNDAY OF ADVENT", "ERSTER ADVENT"),
@@ -58,6 +70,8 @@ _CLOCK_FORWARD: _Text = ("SUMMER TIME BEGINS", "BEGINN DER SOMMERZEIT")
 _CLOCK_BACK: _Text = ("SUMMER TIME ENDS", "ENDE DER SOMMERZEIT")
 _LONGEST: _Text = ("LONGEST DAY OF THE YEAR", "LÄNGSTER TAG DES JAHRES")
 _SHORTEST: _Text = ("SHORTEST DAY OF THE YEAR", "KÜRZESTER TAG DES JAHRES")
+_SPRING: _Text = ("FIRST DAY OF SPRING", "FRÜHLINGSANFANG")
+_AUTUMN: _Text = ("FIRST DAY OF AUTUMN", "HERBSTANFANG")
 
 
 @dataclass(frozen=True)
@@ -123,9 +137,12 @@ def calendar_entries(
         for special_id, offset, icon, texts in _EASTER:
             add(easter + timedelta(days=offset), special_id, icon, texts)
         add(dates.nth_weekday(year, 6, dates.SUNDAY, 1), "fathers_day", "heart", _FATHERS_DAY)
+        add(dates.nth_weekday(year, 5, dates.SUNDAY, 2), "mothers_day", "flower", _MOTHERS_DAY)
+        add(dates.nth_weekday(year, 9, dates.SUNDAY, 3), "federal_fast", "candle", _FEDERAL_FAST)
     elif name == "zurich":
         sechselaeuten = dates.sechselaeuten(year, config.days.sechselaeuten)
         add(sechselaeuten, "sechselaeuten", "bell", _SECHSELAEUTEN)
+        add(dates.knabenschiessen(year), "knabenschiessen", "star", _KNABENSCHIESSEN)
         for number, (sunday, texts) in enumerate(
             zip(dates.advent_sundays(year), _ADVENT, strict=True), 1
         ):
@@ -136,6 +153,13 @@ def calendar_entries(
                 add(day, "summer_time_begins", "clock", _CLOCK_FORWARD)
             else:
                 add(day, "summer_time_ends", "clock", _CLOCK_BACK)
+        march, september = dates.equinoxes(year, config.location.timezone)
+        if config.location.latitude < 0:  # spring starts in September
+            add(march, "march_equinox", "leaf", _AUTUMN)
+            add(september, "september_equinox", "flower", _SPRING)
+        else:
+            add(march, "march_equinox", "flower", _SPRING)
+            add(september, "september_equinox", "leaf", _AUTUMN)
         june, december = dates.solstices(year, config.location.timezone)
         if config.location.latitude < 0:  # the longest day is in December
             add(june, "june_solstice", "moon", _SHORTEST)
