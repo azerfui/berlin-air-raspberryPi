@@ -1,4 +1,5 @@
 import dataclasses
+import itertools
 import logging
 import os
 import signal
@@ -14,12 +15,15 @@ from zurich_air.app import (
     CLOCK_RETRY_S,
     MAX_DISPLAY_FAILURES,
     WATCHDOG_PING_S,
+    WELCOME_REFRESH_S,
     App,
     ErrorLog,
     HourlySummary,
     TickReport,
+    clock_synced,
+    read_uptime,
 )
-from zurich_air.config import Config
+from zurich_air.config import Config, WelcomeConfig
 from zurich_air.data.aircraft import Aircraft, TrafficSnapshot
 from zurich_air.data.metar import Weather
 from zurich_air.data.provider import ProviderError
@@ -30,6 +34,7 @@ from zurich_air.processing.rotation import RotationState
 from zurich_air.processing.route_check import VerifiedRoute
 from zurich_air.processing.runways import RunwayUse
 from zurich_air.rendering.renderer import Renderer
+from zurich_air.rendering.welcome import render_welcome
 
 CONFIG = Config()
 T0 = datetime(2026, 12, 24, 14, 42, 1, tzinfo=UTC)
@@ -656,3 +661,66 @@ def test_rotation_state_is_carried_between_ticks(monkeypatch):
     app.tick(T0)
     app.tick(T0 + timedelta(minutes=1))
     assert seen == [RotationState(), sentinel] and app.rotation is sentinel
+
+
+WELCOME = Config(welcome=WelcomeConfig(passenger="ALEX"))
+
+
+def test_read_uptime(tmp_path):
+    path = tmp_path / "uptime"
+    path.write_text("123.45 678.90\n")
+    assert read_uptime(path) == 123.45
+    assert read_uptime(tmp_path / "missing") is None
+    path.write_text("garbage")
+    assert read_uptime(path) is None
+
+
+def test_clock_synced_off_systemd(tmp_path):
+    assert clock_synced(tmp_path / "marker", tmp_path / "no-systemd") is True
+    (tmp_path / "systemd").mkdir()
+    assert clock_synced(tmp_path / "marker", tmp_path / "systemd") is False
+
+
+def run_with(config, uptime, synced=lambda: True):
+    clock = FakeTime(T0)
+    stop = InstantStop(clock)
+    fetched_at = []
+
+    class Provider:
+        def fetch(self, lat, lon, radius_km):
+            fetched_at.append(clock.now)
+            stop.set()
+            return snapshot(clock.now)
+
+    display, notifier = MemoryDisplay(), FakeNotifier()
+    app = App(
+        config, Provider(), display, notifier=notifier, clock=clock, uptime=uptime, synced=synced
+    )
+    assert app.run(stop, handle_signals=False) == 0
+    return display, fetched_at, notifier
+
+
+def test_welcome_card_first_after_plug_in():
+    display, fetched_at, notifier = run_with(WELCOME, lambda: 42.0)
+    assert display.frames[0].tobytes() == render_welcome(WELCOME, WELCOME.welcome, T0).tobytes()
+    assert fetched_at[0] >= T0 + timedelta(seconds=120)
+    assert notifier.sent.count("WATCHDOG=1") >= 120 / WELCOME_REFRESH_S
+
+
+@pytest.mark.parametrize(
+    ("config", "uptime"),
+    [(WELCOME, 600.0), (WELCOME, None), (CONFIG, 42.0)],
+    ids=["watchdog-restart", "unknown-uptime", "no-welcome-section"],
+)
+def test_no_card(config, uptime):
+    display, fetched_at, _ = run_with(config, lambda: uptime)
+    assert fetched_at == [T0] and len(display.frames) == 1
+
+
+def test_card_without_date_until_the_clock_is_synced():
+    answers = itertools.chain([False], itertools.repeat(True))
+    display, _, _ = run_with(WELCOME, lambda: 42.0, synced=lambda: next(answers))
+    undated = render_welcome(WELCOME, WELCOME.welcome, None)
+    later = T0 + timedelta(seconds=WELCOME_REFRESH_S)
+    assert display.frames[0].tobytes() == undated.tobytes()
+    assert display.frames[1].tobytes() == render_welcome(WELCOME, WELCOME.welcome, later).tobytes()

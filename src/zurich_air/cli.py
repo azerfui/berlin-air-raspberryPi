@@ -8,7 +8,7 @@ import json
 import logging
 import sys
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -42,12 +42,14 @@ from zurich_air.processing.route_check import VerifiedRoute
 from zurich_air.processing.runways import RunwayUse
 from zurich_air.rendering import formatting
 from zurich_air.rendering.renderer import Renderer, Scene
+from zurich_air.rendering.welcome import SAMPLE, render_welcome
 from zurich_air.systemd import JournalFormatter, logs_to_journal
 
 log = logging.getLogger(__name__)
 LOG_LEVELS = ("debug", "info", "warning", "error")
 CONSOLE_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 JOURNAL_FORMAT = "%(levelname)s %(name)s: %(message)s"  # journald adds the time itself
+WELCOME_SCENE = "welcome"  # a preview scene that is not a traffic scene
 SNAPSHOT_LABEL = "SNAPSHOT"  # footer attribution of saved responses, unless told otherwise
 ROW_WIDTH = max(len(f"pin:{reason}") for reason in PIN_ORDER)  # explain's ROW column
 
@@ -71,8 +73,9 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument(
         "--scene",
         default="all",
-        choices=[*synthetic.SCENE_NAMES, "all"],
-        help="synthetic scene to render (default: all)",
+        choices=[*synthetic.SCENE_NAMES, WELCOME_SCENE, "all"],
+        help="synthetic scene to render (default: all, the traffic scenes); "
+        f"{WELCOME_SCENE} is the card shown on plug-in",
     )
     source.add_argument(
         "--snapshot",
@@ -87,6 +90,12 @@ def main(argv: list[str] | None = None) -> int:
         metavar="TEXT",
         help="data attribution in the footer of a --snapshot render, e.g. ADSB.FI "
         f"(default: {SNAPSHOT_LABEL})",
+    )
+    preview.add_argument(
+        "--date",
+        metavar="YYYY-MM-DD",
+        help="render as if on this local date, at the scene's time of day, to check special "
+        "days, countdowns and the welcome card's date",
     )
     _add_config_arg(preview)
     preview.add_argument("--out", type=Path, help="output directory (default: display.output_dir)")
@@ -225,6 +234,14 @@ def _preview(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         parser.error("--scale must be at least 1")
     if args.source_label is not None and not args.snapshot:
         parser.error("--source-label only applies to --snapshot renders")
+    on = None
+    if args.date is not None:
+        if args.snapshot:
+            parser.error("--date only applies to synthetic scenes")
+        try:
+            on = date.fromisoformat(args.date)
+        except ValueError:
+            parser.error(f"--date must be a date as YYYY-MM-DD, not {args.date!r}")
     config = _load(args, parser)
     out = args.out or Path(config.display.output_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -237,9 +254,14 @@ def _preview(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             parser.error(f"cannot read snapshot: {exc}")
     else:
         names = synthetic.SCENE_NAMES if args.scene == "all" else (args.scene,)
-        scenes = {name: preview_scene(name, config) for name in names}
+        scenes = {
+            name: preview_welcome(config, on)
+            if name == WELCOME_SCENE
+            else preview_scene(name, config, on)
+            for name in names
+        }
     for name, scene in scenes.items():
-        image = renderer.render(scene)
+        image = scene if isinstance(scene, Image.Image) else renderer.render(scene)
         path = out / f"{name}.png"
         image.save(path)
         print(path)
@@ -456,10 +478,32 @@ def explain_scenes(name: str, config: Config) -> str:
     return "\n\n".join(explained)
 
 
-def preview_scene(name: str, config: Config) -> Scene:
+def _on_date(data: synthetic.SyntheticScene, on: date | None) -> synthetic.SyntheticScene:
+    """*data* moved to the local date *on*, keeping its time of day (so the data's age is
+    unchanged, and a daylight-saving change cannot shift the clock shown)."""
+    if on is None:
+        return data
+    local = data.now
+    moved = local.replace(year=on.year, month=on.month, day=on.day)
+    shift = moved.astimezone(UTC) - local.astimezone(UTC)
+    weather = data.weather
+    if weather is not None:
+        weather = dataclasses.replace(weather, observed_at=weather.observed_at + shift)
+    snapshot = dataclasses.replace(data.snapshot, timestamp=data.snapshot.timestamp + shift)
+    return dataclasses.replace(data, now=moved, snapshot=snapshot, weather=weather)
+
+
+def preview_welcome(config: Config, on: date | None = None) -> Image.Image:
+    """The welcome card from ``[welcome]`` (or the sample), dated as the synthetic scenes."""
+    now = _on_date(synthetic.scene("typical"), on).now
+    return render_welcome(config, config.welcome or SAMPLE, now)
+
+
+def preview_scene(name: str, config: Config, on: date | None = None) -> Scene:
     """A renderable scene built from the synthetic scene *name*: its traffic, weather and
-    runways in use, and those of its routes that the real check verifies."""
-    data = synthetic.scene(name)
+    runways in use, and those of its routes that the real check verifies. *on* moves it to
+    that local date."""
+    data = _on_date(synthetic.scene(name), on)
     history = TrackHistory()
     step = timedelta(seconds=synthetic.TRAIL_INTERVAL_S)
     for icao, points in data.trails.items():

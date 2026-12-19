@@ -32,6 +32,7 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TypeVar
 from zoneinfo import ZoneInfo
 
@@ -47,6 +48,7 @@ from zurich_air.pipeline import build_scene
 from zurich_air.processing.history import TrackHistory
 from zurich_air.processing.rotation import RotationState
 from zurich_air.rendering.renderer import Renderer
+from zurich_air.rendering.welcome import render_welcome
 from zurich_air.systemd import Notifier
 
 log = logging.getLogger(__name__)
@@ -58,6 +60,26 @@ CLOCK_RETRY_S = 30.0  # how often to look again at a clock that is not set yet
 WATCHDOG_PING_S = 60.0  # while sleeping, tell the systemd watchdog at least this often
 TRACEBACK_EVERY_S = 3600.0  # full traceback of a recurring error at most this often
 SUMMARY_EVERY_S = 3600.0
+UPTIME_FILE = Path("/proc/uptime")
+TIMESYNC_MARKER = Path(
+    "/run/systemd/timesync/synchronized"
+)  # made by systemd-timesyncd once synced
+SYSTEMD_RUNTIME = Path("/run/systemd/system")
+WELCOME_MAX_UPTIME_S = 300.0  # plugged in, not a watchdog restart
+WELCOME_REFRESH_S = 30.0  # redraw while shown, so the date appears once the clock syncs
+
+
+def read_uptime(path: Path = UPTIME_FILE) -> float | None:
+    """Seconds since the system started (the first number of /proc/uptime); None if unknown."""
+    try:
+        return float(path.read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def clock_synced(marker: Path = TIMESYNC_MARKER, runtime: Path = SYSTEMD_RUNTIME) -> bool:
+    """Whether systemd-timesyncd has set the clock; True where systemd does not run."""
+    return marker.exists() or not runtime.exists()
 
 
 def _utc_now() -> datetime:
@@ -166,6 +188,8 @@ class App:
         extras: Extras | None = None,
         notifier: Notifier | None = None,
         clock: Callable[[], datetime] = _utc_now,
+        uptime: Callable[[], float | None] = read_uptime,
+        synced: Callable[[], bool] = clock_synced,
     ) -> None:
         self.config = config
         self.provider = provider
@@ -175,6 +199,8 @@ class App:
         self.extras = extras or Extras(config)  # none unless given: see Extras.from_config
         self.notifier = notifier or Notifier()  # a no-op outside systemd
         self.clock = clock
+        self.uptime = uptime
+        self.synced = synced
         self.snapshot: TrafficSnapshot | None = None  # last good data
         self.last_success: datetime | None = None  # local time it arrived
         self.featured: tuple[str, ...] = ()  # ICAO addresses in the flight list, in order
@@ -259,12 +285,34 @@ class App:
         with _stop_on_signals(stop, enabled=handle_signals):
             self.notifier.ready()
             try:
+                self._welcome(stop)
                 status = self._loop(stop)
             finally:
                 self.notifier.stopping()
                 self.close()
         log.info("stopped")
         return status
+
+    def _welcome(self, stop: threading.Event) -> None:
+        """Show the welcome card for ``welcome.duration_s`` when the system has just started.
+
+        The card leaves out the date until the clock is plausible and synchronised (a Pi
+        without a battery clock starts at its last saved time) and is redrawn every
+        WELCOME_REFRESH_S to add it. Unknown uptime means no card.
+        """
+        welcome = self.config.welcome
+        uptime = self.uptime()
+        if welcome is None or uptime is None or uptime >= WELCOME_MAX_UPTIME_S:
+            return
+        log.info("showing the welcome card for %.0f s", welcome.duration_s)
+        remaining = welcome.duration_s
+        while remaining > 0 and not stop.is_set():
+            now = self.clock()
+            dated = now if schedule.clock_is_plausible(now) and self.synced() else None
+            self._show(render_welcome(self.config, welcome, dated), [])
+            step = min(WELCOME_REFRESH_S, remaining)
+            self._sleep(stop, step)
+            remaining -= step
 
     def _loop(self, stop: threading.Event) -> int:
         while not stop.is_set():

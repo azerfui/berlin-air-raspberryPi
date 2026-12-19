@@ -400,3 +400,32 @@ def test_explain_live_fetches_the_weather(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "weather at LSZH, observed 15:20: VRB 3 KT · \N{MINUS SIGN}1 °C · QNH 1025\n" in out
     assert "\n  METAR LSZH ...\n" in out
+
+
+def test_preview_welcome_scene(tmp_path):
+    assert main(["preview", "--scene", "welcome", "--out", str(tmp_path), "--scale", "2"]) == 0
+    with Image.open(tmp_path / "welcome.png") as image:
+        assert image.size == (400, 300)
+    assert (tmp_path / "welcome@2x.png").exists()
+
+
+def test_preview_all_stays_the_traffic_scenes(tmp_path):
+    assert main(["preview", "--out", str(tmp_path)]) == 0
+    assert not (tmp_path / "welcome.png").exists()
+
+
+def test_preview_date_moves_the_scene(tmp_path, recorded_text):
+    config = tmp_path / "config.toml"
+    config.write_text('[days]\ncalendars = ["swiss"]\n')
+    args = ["preview", "--scene", "typical", "--config", str(config), "--out", str(tmp_path)]
+    assert main([*args, "--date", "2027-08-01"]) == 0
+    texts = [d.text for d in recorded_text]
+    assert "HAPPY SWISS NATIONAL DAY" in texts
+    assert "15:42" in texts  # the scene's time of day, whatever the date
+
+
+def test_preview_date_is_checked(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["preview", "--scene", "typical", "--date", "next week", "--out", str(tmp_path)])
+    assert exit_info.value.code == 2
+    assert "--date" in capsys.readouterr().err
