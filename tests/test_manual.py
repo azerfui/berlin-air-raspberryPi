@@ -20,6 +20,9 @@ from zurich_air.config import (
     ManualConfig,
     PersonalConfig,
     PersonalDay,
+    RadarConfig,
+    RoutesConfig,
+    UpdateConfig,
     WelcomeConfig,
 )
 from zurich_air.data.airports import lookup
@@ -244,6 +247,32 @@ def test_personal_settings_change_the_pages(manual):
     after = [p.tobytes() for p in manual.render_pages(personal, "en", airports, START)]
     changed = [i + 1 for i, (b, a) in enumerate(zip(before, after, strict=True)) if b != a]
     assert changed == [1, 2, 3, 5, 6]  # the airport codes stay
+
+
+def test_numbers_are_written_as_each_language_writes_them(manual):
+    config = Config(
+        radar=RadarConfig(range_km=45, ring_step_km=15),
+        welcome=WelcomeConfig(passenger="ALEX", duration_s=90),
+    )
+    en = manual.make_manual(config, "en", (), START).values
+    de = manual.make_manual(config, "de", (), START).values
+    assert (en["welcome"], en["half"]) == ("1.5", "22.5\u00a0km")
+    assert (de["welcome"], de["half"]) == ("1,5", "22,5\u00a0km")
+
+
+def test_cover_and_privacy_follow_the_settings(manual):
+    """The cover promises quieter nights only with quiet hours, and the privacy note names
+    the route lists only while routes are looked up."""
+    pages = {
+        name: manual.render_pages(config, "en", (), START)
+        for name, config in (
+            ("defaults", Config()),
+            ("no quiet hours", Config(update=UpdateConfig(quiet_hours=""))),
+            ("no routes", Config(routes=RoutesConfig(enabled=False))),
+        )
+    }
+    assert pages["defaults"][0].tobytes() != pages["no quiet hours"][0].tobytes()
+    assert pages["defaults"][4].tobytes() != pages["no routes"][4].tobytes()
 
 
 def test_language_follows_the_config_unless_given(manual, tmp_path, monkeypatch):

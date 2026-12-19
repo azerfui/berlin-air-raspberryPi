@@ -593,9 +593,9 @@ above, then the corners), and is left out when traffic surrounds the airport.
 
 **Aircraft.** Featured aircraft are drawn as a 15 px airliner silhouette (a helicopter seen
 from above for helicopters), all others as a 9 px dart, each rotated to its track; an
-aircraft without a track is a small square. The symbols are rasterised at 8× and
-thresholded, which keeps them symmetric at these sizes, and each gets a one-pixel white
-halo so that it stands out from rings and trails. Featured aircraft are drawn last, with
+aircraft without a track is a 4 or 6 px square, which the thresholding rounds into a small
+dot. The symbols are rasterised at 8× and thresholded, which keeps them symmetric at these
+sizes, and each gets a one-pixel white halo so that it stands out from rings and trails. Featured aircraft are drawn last, with
 #1 on top.
 
 **Trails.** Each aircraft keeps up to 8 positions from the last 10 minutes (an aircraft not

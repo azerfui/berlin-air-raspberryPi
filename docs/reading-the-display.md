@@ -49,7 +49,7 @@ Only the airport symbol is drawn larger than life.
 **Aircraft.** The five aircraft in the list are drawn as small aeroplanes (helicopters as
 a helicopter seen from above, with its rotor disc), each with its number badge. All other
 aircraft are small arrowheads. Both point the way the aircraft is moving. An aircraft
-whose direction is not known is a small square.
+whose direction is not known is a small dot.
 
 **Trails.** The dots behind an aircraft are its last positions. They are dense right
 behind it and thin out further back. Trails are kept short so that fast jets do not

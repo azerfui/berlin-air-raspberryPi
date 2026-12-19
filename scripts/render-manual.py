@@ -148,6 +148,10 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
         ),
         "cover.2": (
             "It looks after itself. There are no buttons and nothing to set: plug it in, and "
+            "it updates {every}, a little less often at night."
+        ),
+        "cover.2.always": (
+            "It looks after itself. There are no buttons and nothing to set: plug it in, and "
             "it updates {every}, day and night."
         ),
         "contents": "In this manual",
@@ -237,11 +241,12 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
         "taking_off": "Aircraft are **taking off** from runway {runway}, towards the {direction}.",
         "wind.aviation": (
             "The **wind** blows from {degrees}, the {direction}, at {speed}\u00a0knots, about "
-            "{kmh}\u00a0km/h, with gusts up to {gust}. Aircraft take off and land into the wind."
+            "{kmh}\u00a0km/h, with gusts up to {gust}. Aircraft take off and land into the wind "
+            "where they can."
         ),
         "wind.metric": (
             "The **wind** blows from {degrees}, the {direction}, at {speed}\u00a0km/h, with gusts "
-            "up to {gust}\u00a0km/h. Aircraft take off and land into the wind."
+            "up to {gust}\u00a0km/h. Aircraft take off and land into the wind where they can."
         ),
         "temperature": "The **temperature** at the airport.",
         "qnh": (
@@ -250,7 +255,9 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
         ),
         "p3.map": "On the map",
         "helicopter": "A **helicopter**, seen from above, with its rotor.",
-        "others": ("**Other aircraft**: an arrowhead, or a square when the direction is unknown."),
+        "others": (
+            "**Other aircraft**: an arrowhead, or a small dot when the direction is unknown."
+        ),
         "centre": "**{place}**, the centre. Distances are true: halfway to the edge is {half}.",
         "dot": "**Filled**: fresh data. **Hollow**: none for a few minutes.",
         "count": "**All the aircraft** on the map, with or without a number.",
@@ -325,6 +332,12 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
         ),
         "privacy.head": "Privacy",
         "privacy": (
+            "The display only asks for the aircraft around the centre of the map, for the "
+            "airport's weather and for the airlines' lists of routes, giving no more than an "
+            "airline's code. It has no camera, no microphone and no account. Aircraft whose "
+            "owners asked not to be tracked are never named."
+        ),
+        "privacy.no_routes": (
             "The display only asks for the aircraft around the centre of the map and for "
             "the airport's weather. It has no camera, no microphone and no account. Aircraft "
             "whose owners asked not to be tracked are never named."
@@ -374,8 +387,12 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
             "die fünf, die gerade am interessantesten sind."
         ),
         "cover.2": (
-            "Er kümmert sich um sich selbst. Es gibt keine Knöpfe und nichts einzustellen: "
-            "Einstecken genügt, dann aktualisiert er sich {every}, Tag und Nacht."
+            "Er läuft von selbst. Es gibt keine Knöpfe und nichts einzustellen: Einstecken "
+            "genügt, dann aktualisiert er sich {every}, nachts etwas seltener."
+        ),
+        "cover.2.always": (
+            "Er läuft von selbst. Es gibt keine Knöpfe und nichts einzustellen: Einstecken "
+            "genügt, dann aktualisiert er sich {every}, Tag und Nacht."
         ),
         "contents": "In dieser Anleitung",
         "invented": "Alle Flüge auf den Bildern dieser Anleitung sind erfunden.",
@@ -462,11 +479,12 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
         "taking_off": "Flugzeuge **starten** auf Piste {runway}, Richtung {direction}.",
         "wind.aviation": (
             "Der **Wind** kommt aus {degrees}, also von {direction}, mit {speed}\u00a0Knoten, etwa "
-            "{kmh}\u00a0km/h, in Böen bis {gust}. Flugzeuge starten und landen gegen den Wind."
+            "{kmh}\u00a0km/h, in Böen bis {gust}. Flugzeuge starten und landen wenn möglich "
+            "gegen den Wind."
         ),
         "wind.metric": (
             "Der **Wind** kommt aus {degrees}, also von {direction}, mit {speed}\u00a0km/h, in "
-            "Böen bis {gust}\u00a0km/h. Flugzeuge starten und landen gegen den Wind."
+            "Böen bis {gust}\u00a0km/h. Flugzeuge starten und landen wenn möglich gegen den Wind."
         ),
         "temperature": "Die **Temperatur** am Flughafen.",
         "qnh": (
@@ -475,7 +493,9 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
         ),
         "p3.map": "Auf der Karte",
         "helicopter": "Ein **Helikopter**, von oben gesehen, mit seinem Rotor.",
-        "others": ("**Andere Flugzeuge**: eine Pfeilspitze, ein Quadrat bei unbekannter Richtung."),
+        "others": (
+            "**Andere Flugzeuge**: eine Pfeilspitze, ein kleiner Punkt bei unbekannter Richtung."
+        ),
         "centre": (
             "**{place}**, die Mitte. Die Abstände stimmen: Auf halbem Weg zum Rand sind es {half}."
         ),
@@ -552,6 +572,12 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
         ),
         "privacy.head": "Privatsphäre",
         "privacy": (
+            "Das Gerät fragt nur nach den Flugzeugen rund um die Kartenmitte, nach dem "
+            "Wetter am Flughafen und nach den Routenlisten der Fluggesellschaften; dafür "
+            "nennt es nicht mehr als deren Kürzel. Es hat keine Kamera, kein Mikrofon und "
+            "kein Konto. Flugzeuge, deren Halter nicht verfolgt werden wollen, nennt es nie."
+        ),
+        "privacy.no_routes": (
             "Das Gerät fragt nur nach den Flugzeugen rund um die Kartenmitte und nach dem "
             "Wetter am Flughafen. Es hat keine Kamera, kein Mikrofon und kein Konto. "
             "Flugzeuge, deren Halter nicht verfolgt werden wollen, nennt es nie."
@@ -1262,16 +1288,16 @@ class Manual:
             "airport": airport,
             "city": city,
             "code": config.airport.code,
-            "ring": _km(config.radar.ring_step_km),
-            "range": _km(config.radar.range_km),
-            "half": _km(config.radar.range_km / 2),
-            "every": _every(config.update.interval_s, lang),
+            "ring": f"{self.decimal(config.radar.ring_step_km)}\u00a0km",
+            "range": f"{self.decimal(config.radar.range_km)}\u00a0km",
+            "half": f"{self.decimal(config.radar.range_km / 2)}\u00a0km",
+            "every": self.every(config.update.interval_s),
             "quiet_from": quiet.start.strftime("%H:%M") if quiet else "",
             "quiet_to": quiet.end.strftime("%H:%M") if quiet else "",
-            "quiet_every": f"{config.update.quiet_interval_s / 60:g}",
-            "stale": f"{config.update.stale_after_s / 60:g}",
-            "hide": f"{config.update.hide_after_s / 60:g}",
-            "welcome": f"{(config.welcome.duration_s if config.welcome else 0) / 60:g}",
+            "quiet_every": self.decimal(config.update.quiet_interval_s / 60),
+            "stale": self.decimal(config.update.stale_after_s / 60),
+            "hide": self.decimal(config.update.hide_after_s / 60),
+            "welcome": self.decimal((config.welcome.duration_s if config.welcome else 0) / 60),
             "waiting": i18n.text("waiting_for_data", lang),
             "alternate": str(ALTERNATE_EVERY_MIN),
             "anniversaries": str(len(load_anniversaries())),
@@ -1304,23 +1330,24 @@ class Manual:
         start = f"{first.day}." if self.language == "de" else str(first.day)
         return f"{start}{EN_DASH}{self.day(last)}"
 
+    def decimal(self, x: float) -> str:
+        """*x* without trailing zeros: 1.5 in English, 1,5 in German."""
+        text = f"{x:g}"
+        return text.replace(".", ",") if self.language == "de" else text
+
+    def every(self, seconds: float) -> str:
+        """How often the display updates, as prose: every minute, every 1.5 minutes."""
+        minutes = seconds / 60
+        if self.language == "de":
+            return "jede Minute" if minutes == 1 else f"alle {self.decimal(minutes)} Minuten"
+        return "every minute" if minutes == 1 else f"every {self.decimal(minutes)} minutes"
+
     def compass(self, degrees: float) -> str:
         return COMPASS[self.language][round(degrees / 45) % 8]
 
     def number(self, n: float) -> str:
         """A whole number as prose writes it: 7,100 in English, 7100 in German."""
         return f"{round(n):,}" if self.language == "en" else str(round(n))
-
-
-def _km(km: float) -> str:
-    return f"{km:g}\u00a0km"
-
-
-def _every(seconds: float, language: str) -> str:
-    minutes = seconds / 60
-    if language == "de":
-        return "jede Minute" if minutes == 1 else f"alle {minutes:g} Minuten"
-    return "every minute" if minutes == 1 else f"every {minutes:g} minutes"
 
 
 def _header(page: Page, title: str, intro: str) -> float:
@@ -1375,7 +1402,8 @@ def cover_page(manual: Manual) -> Page:
     y = y0 + outer[1] + 100
     column, gutter = (WIDTH - 100) / 2, 100
     page.paragraph(LEFT, y, column, manual.t("cover.1"))
-    page.paragraph(LEFT + column + gutter, y, column, manual.t("cover.2"))
+    cover_2 = "cover.2" if manual.config.update.quiet else "cover.2.always"
+    page.paragraph(LEFT + column + gutter, y, column, manual.t(cover_2))
 
     pitch = TEXT_LEADING + 8
     y = BOTTOM - 80 - 5 * pitch  # the contents, at the foot of the page
@@ -1626,7 +1654,8 @@ def everyday_page(manual: Manual) -> Page:
     y = _side(page, y, manual.t("rhythm.head"), rhythm)
 
     y = _heading(page, y + 20, manual.t("p5.messages"))
-    clock = formatting.clock(synthetic.TIMESTAMP - timedelta(minutes=11), "Europe/Zurich")
+    since = synthetic.TIMESTAMP - timedelta(minutes=11)  # as the stale scene on page 2
+    clock = formatting.clock(since, manual.frame.location.timezone)
     messages = [
         (screen_text(i18n.text(word, lang, time=clock), bold=True, tracking=screen.TRACKING), key)
         for word, key in (("no_data_since", "stale"), ("waiting_for_data", "waiting"),
@@ -1649,7 +1678,8 @@ def everyday_page(manual: Manual) -> Page:
     y = _heading(page, y, manual.t("p5.know"))
     y = _side(page, y, manual.t("wifi.head"), manual.t("wifi"))
     y = _side(page, y, manual.t("data.head"), manual.t("data"))
-    y = _side(page, y, manual.t("privacy.head"), manual.t("privacy"))
+    privacy = "privacy" if config.routes.enabled else "privacy.no_routes"
+    y = _side(page, y, manual.t("privacy.head"), manual.t(privacy))
     contact = config.manual.contact.strip()
     if contact:  # the configured words as they are, not read as markup
         page.paragraph(LEFT, y, SIDE_COLUMN - 50, f"**{manual.t('contact.head')}**")
@@ -1745,9 +1775,14 @@ def render_pages(
 ) -> list[Image.Image]:
     """The six pages, 1-bit at 300 dpi: *config* as configured, the manual in *language*,
     *airports* on the codes page and the coming special days from *start*."""
-    frame = frame_config(config, language)
-    manual = Manual(config, frame, language, legend_scene(frame), start, tuple(airports))
+    manual = make_manual(config, language, airports, start)
     return [make(manual).finish() for make in PAGES]
+
+
+def make_manual(config: Config, language: str, airports: Sequence[Airport], start: date) -> Manual:
+    """What the pages of *config*'s manual in *language* are made from."""
+    frame = frame_config(config, language)
+    return Manual(config, frame, language, legend_scene(frame), start, tuple(airports))
 
 
 def save_pdf(pages: Sequence[Image.Image], out: Path, language: str) -> None:
