@@ -287,49 +287,6 @@ def _draw_airport(
     return AirportGlyph((cx - r - 1, cy - r - 1, cx + r + 1, cy + r + 1), runways)
 
 
-def _place_airport_code(
-    draw: ImageDraw.ImageDraw,
-    code: str,
-    glyph: Rect,
-    clutter: _Clutter,
-) -> Rect | None:
-    """The airport code beside its glyph, on the first side clear of aircraft and badges.
-
-    Right is preferred, then left, below, above and the corners. When aircraft surround
-    the airport the code is left out rather than drawn half hidden. Returns its box.
-    """
-    if not code:
-        return None
-    fnt = font(TINY)
-    candidates, boxes = _airport_code_spots(code, glyph)
-    costs = [clutter.box_cost(box) + 5 * i for i, box in enumerate(boxes)]
-    best = costs.index(min(costs))
-    if costs[best] >= BLOCKED:
-        return None
-    left, baseline = candidates[best]
-    draw_text(draw, left, baseline, code, fnt, tracking=TRACKING)
-    return boxes[best]
-
-
-def _airport_code_spots(code: str, glyph: Rect) -> tuple[list[Point], list[Rect]]:
-    """Where the airport code may go beside *glyph*, best first: (left, baseline) and box."""
-    fnt = font(TINY)
-    cap, width = cap_height(fnt), text_width(code, fnt, TRACKING)
-    middle = (glyph[1] + glyph[3]) // 2 + (cap + 1) // 2  # baseline for a centred label
-    centre = (glyph[0] + glyph[2]) // 2 - width // 2
-    left, right = glyph[0] - 2 - width, glyph[2] + 2
-    top, bottom = glyph[1] - 2, glyph[3] + 2 + cap  # baselines above and below
-    candidates = [
-        (right, middle),
-        (left, middle),
-        (centre, bottom),
-        (centre, top),
-        *((x, y) for y in (top, bottom) for x in (right, left)),
-    ]
-    boxes = [(x, base - cap - 1, x + width, base + 1) for x, base in candidates]
-    return candidates, boxes
-
-
 # --- places -------------------------------------------------------------------------------
 
 MARK_CLEARANCE = 3  # px that nothing but a place's own name may come near its square
@@ -480,29 +437,23 @@ def _draw_traffic(
         for px, py in badge.leader:
             clutter.block_rect((px - 1, py - 1, px + 1, py + 1))
         badges.append(badge)
-    # Labels come after all traffic and never move it. With places configured the airport
-    # code and the names share one routine; without them the code keeps its own placement.
-    code: Rect | None
+    # Labels come after all traffic and never move it: the airport code first, then the
+    # names in the order configured.
+    taken = [_grow(spec.mark, MARK_CLEARANCE) for spec in places]
+    code: Rect | None = None
+    if config.airport.code:
+        code = _draw_label(
+            draw, layer, config.airport.code.upper(), airport.box, clutter, scope, taken
+        )
+    placed = [code] if code else []
     names: list[PlaceMark] = []
-    if places:
-        taken = [_grow(spec.mark, MARK_CLEARANCE) for spec in places]
-        code = None
-        if config.airport.code:
-            code = _draw_label(
-                draw, layer, config.airport.code.upper(), airport.box, clutter, scope, taken
-            )
-        placed = [code] if code else []
-        for i, spec in enumerate(places):
-            others = [r for j, r in enumerate(taken) if j != i]
-            others.append(airport.box)
-            label = _draw_label(
-                draw, layer, spec.text, spec.mark, clutter, scope, [*others, *placed]
-            )
-            if label:
-                placed.append(label)
-            names.append(PlaceMark(spec.name, spec.mark, label))
-    else:
-        code = _place_airport_code(draw, config.airport.code.upper(), airport.box, clutter)
+    for i, spec in enumerate(places):
+        others = [r for j, r in enumerate(taken) if j != i]
+        others.append(airport.box)
+        label = _draw_label(draw, layer, spec.text, spec.mark, clutter, scope, [*others, *placed])
+        if label:
+            placed.append(label)
+        names.append(PlaceMark(spec.name, spec.mark, label))
     if code:
         landmarks = [*landmarks, code]
 
