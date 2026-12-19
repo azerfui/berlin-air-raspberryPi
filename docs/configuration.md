@@ -107,10 +107,11 @@ runways in use and routes.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `backend` | `"mock"` | `"mock"` writes the frame to `latest.png` in `output_dir`. `"waveshare"` will drive the e-paper panel; it is not implemented yet, and selecting it makes `once` and `run` stop with an error. |
+| `backend` | `"mock"` | `"mock"` writes the frame to `latest.png` in `output_dir`. `"waveshare"` drives the Waveshare 4.2″ e-paper panel (see [Connect the panel](raspberry-pi.md#connect-the-panel)); `once` and `run` stop with a message if another process holds the panel or SPI and GPIO are not usable. |
 | `width` | `400` | Frame width in pixels. The layout is designed for 400 × 300. |
 | `height` | `300` | Frame height in pixels. |
-| `rotation` | `0` | `0`, `90`, `180` or `270` degrees. To be applied by the hardware backend; the mock display ignores it. |
+| `rotation` | `0` | `0`, `90`, `180` or `270` degrees, applied by the hardware backend only; the mock display ignores it. The `waveshare` backend accepts `0` and `180` (the 400 × 300 frame is landscape, so a quarter turn would not fit) and needs `width = 400`, `height = 300`; anything else stops the program at start with a message starting `display.rotation`. |
+| `full_refresh_every` | `20` | E-paper only. The panel updates in place without flashing (a *partial* refresh, about half a second) but slowly accumulates a faint ghost of earlier frames. Every this many frames a *full* refresh (about 3 s, the panel flashes) clears it; the first frame after start is always a full one. `1` = always full. At one changing frame a minute, `20` is a flash every 20 minutes at most. An integer of at least 1. |
 | `output_dir` | `"previews"` | Where the mock display and `preview` write PNG files. |
 | `altitude_units` | `"aviation"` | `"aviation"`: flight levels from 7000 ft (the Swiss transition altitude), feet below (`FL350`, `4500 FT`), wind in knots. `"metric"`: metres, rounded to 10 m (`10 360 M`), and wind in km/h (`KM/H`). |
 | `title` | `""` | The header text, shown upper case. `""` gives `<location.name> · LIVE AIR TRAFFIC`. It must fit beside the clock (see [The header](#the-header-and-what-fits)); one that does not stops the program at start with a message that starts with `display.title`. |
@@ -538,7 +539,7 @@ so mistakes show up before the screen does.
 
 ```toml
 [display]
-rotation = 180              # 0, 90, 180 or 270
+rotation = 180              # 0 or 180 on the e-paper panel
 ```
 
 Rotation is applied by the e-paper backend, which is not written yet; the mock display

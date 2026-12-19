@@ -5,18 +5,18 @@ lists the parts and explains why they were chosen. How to set up the software is
 [raspberry-pi.md](raspberry-pi.md).
 
 > [!NOTE]
-> **Status.** The e-paper panel has not arrived yet, so its exact model and revision are
-> not known, and the e-paper backend (Milestone 6) is not written. Wiring, refresh
-> behaviour and driver details will be documented once the panel has been inspected.
-> Until then the Pi runs in **mock mode**: it draws each frame to
-> `~/zurich-air/previews/latest.png` instead of a screen.
+> **Status.** The panel is the Waveshare 4.2inch e-Paper Module V2 (Rev2.2, SSD1683); the
+> wiring is in [Connect the panel](raspberry-pi.md#connect-the-panel). The e-paper backend
+> is written and tested without hardware; the first run on the device (`zurich-air
+> panel-test`) is still to come. Until `display.backend = "waveshare"` is set, the Pi runs
+> in **mock mode**: it draws each frame to `~/zurich-air/previews/latest.png`.
 
 ## Bill of materials
 
 | Part | Notes |
 | --- | --- |
 | Raspberry Pi Zero 2 W with headers ("Zero 2 WH") | The 40-pin GPIO header comes pre-soldered, so the panel can be connected without soldering. Raspberry Pi calls this version "with headers"; shops often sell it as "WH". |
-| Waveshare 4.2-inch e-Paper, 400 × 300 pixels, black and white | Talks SPI. Waveshare sells this size in several variants and revisions; the exact one used here, and how it connects, is confirmed when it arrives. |
+| Waveshare 4.2-inch e-Paper, 400 × 300 pixels, black and white | Talks SPI. Waveshare sells this size in several variants and revisions; the one used here is the V2 (see [Connect the panel](raspberry-pi.md#connect-the-panel)). |
 | microSD card, 16–32 GB, A1 class | From a reputable brand. The Raspberry Pi OS Lite image is about 3 GB; the rest is headroom. An "endurance" card is a good choice for a device that runs around the clock. |
 | Power supply, 5 V, 2.5 A, micro-USB | For example the official Raspberry Pi 12.5 W Micro USB Power Supply. It goes into the port labelled **PWR IN**. |
 | Picture frame | Chosen in Milestone 8. |

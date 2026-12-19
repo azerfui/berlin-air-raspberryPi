@@ -140,7 +140,7 @@ uv run zurich-air run      # update every minute until Ctrl-C
 | Part | Notes |
 | --- | --- |
 | Raspberry Pi Zero 2 W with headers ("Zero 2 WH") | Header pre-soldered; Wi-Fi is 2.4 GHz only. |
-| Waveshare 4.2″ e-Paper, 400 × 300, black and white | SPI. The exact variant is confirmed once the panel has been inspected. |
+| Waveshare 4.2″ e-Paper, 400 × 300, black and white | SPI. The V2 (Rev2.2, SSD1683); wiring in [Connect the panel](docs/raspberry-pi.md#connect-the-panel). |
 | microSD card, 16–32 GB, A1 | An "endurance" card suits a device that runs around the clock. |
 | Power supply, 5 V 2.5 A, micro-USB | Into the port labelled PWR IN. |
 | Picture frame | To be chosen (Milestone 8). |
@@ -165,8 +165,10 @@ card to a running service:
    `journalctl -u zurich-air -f` shows what it is doing.
 
 > [!IMPORTANT]
-> The e-paper backend lands once the panel has been inspected (Milestone 6). Until then
-> the Pi runs in **mock mode** and draws each frame to `~/zurich-air/previews/latest.png`.
+> The e-paper backend is written (Milestone 6) and waits for its first run on the device;
+> see [Connect the panel](docs/raspberry-pi.md#connect-the-panel). Until
+> `display.backend = "waveshare"` is set, the Pi runs in **mock mode** and draws each frame
+> to `~/zurich-air/previews/latest.png`.
 > The guide has been followed on a real Pi Zero 2 W (November 2026); the parts not yet
 > tried on a device say so. If something differs on yours, please
 > [open an issue](https://github.com/nandometzger/zurich-air/issues).
@@ -240,7 +242,7 @@ v1 is due by Christmas 2026.
 - [x] From v2: the airport line and verified routes (pending verification on the device)
 - [x] Installed from the guide on a real Pi Zero 2 W: starts at boot, 49 ms per frame,
   Wi-Fi fallback
-- [ ] E-paper backend, once the panel has been inspected (Milestone 6)
+- [x] E-paper backend (Milestone 6); first run on the device and measured ghosting still open
 - [ ] Verification on the device: watchdog, boot without network, a full day of operation
 - [ ] The frame (Milestone 8)
 - [ ] Final docs with photos

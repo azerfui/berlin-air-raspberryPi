@@ -507,7 +507,8 @@ different branch, or `--no-pull` to try local changes). Running it again is safe
 
 `zurich-air doctor` checks, one by one: the configuration file, the time zone, the system
 clock, font rendering (and how long a frame takes to draw), the display backend (in mock
-mode, that the output folder is writable), the airport in the bundled airport data, the
+mode, that the output folder is writable; for the panel, that SPI and GPIO are accessible
+and the libraries import, without touching the panel), the airport in the bundled airport data, the
 route cache folder, one test request to each configured data source and to the weather
 service, and the state of the service. It reports each check; if one fails, it says so and
 exits with a non-zero status. Run it whenever something seems off:
@@ -546,6 +547,51 @@ open latest.png        # macOS; on Linux or Windows, open the file in an image v
 ```
 
 [reading-the-display.md](reading-the-display.md) explains what you see.
+
+### Connect the panel
+
+*Power the Pi off first* (`sudo poweroff`, wait for the green light to stop, unplug it):
+connecting wires to a live header can damage the Pi or the panel.
+
+**Which panel.** The panel is the Waveshare *4.2inch e-Paper Module*: a board marked
+"Rev2.2" with a **V2** sticker, 400 × 300 pixels, black and white (controller SSD1683,
+Waveshare's `epd4in2_V2`). The older V1 has different commands and does not work with this
+backend. On the board, the **BS** jumper (or switch) must be at **0**, which selects
+4-line SPI. The cable has eight wires and no power-select pin:
+
+| Panel label | Pi physical pin | Pi name (BCM) | Role |
+| --- | --- | --- | --- |
+| VCC | 1 | 3V3 | power, **3.3 V** |
+| GND | 6 | GND | ground |
+| DIN | 19 | GPIO10 (MOSI) | SPI data in |
+| CLK | 23 | GPIO11 (SCLK) | SPI clock |
+| CS | 24 | GPIO8 (CE0) | SPI chip select |
+| DC | 22 | GPIO25 | data / command |
+| RST | 11 | GPIO17 | reset |
+| BUSY | 18 | GPIO24 | busy (high while the panel works) |
+
+Pin 1 is the square pad at the end of the header nearest the microSD slot. The pins
+come in pairs across the header (1 and 2, then 3 and 4, and so on), odd numbers in one row
+and even numbers in the other. Check each wire against the
+table once more before powering on. Then, with the Pi back on and the service stopped
+(`sudo systemctl stop zurich-air`; the panel can only be driven by one process at a
+time):
+
+```sh
+zurich-air doctor            # Display, SPI, GPIO and Libraries must be OK
+~/zurich-air/.venv/bin/zurich-air panel-test --config ~/zurich-air/config.toml
+```
+
+`panel-test` shows a test frame with a full refresh (the panel flashes a few times; check
+that TL, TR, BL and BR are in the matching corners), changes a counter three times with a
+partial refresh (no flash), shows the typical scene and finally the "switched off" screen,
+printing how long every refresh took and how much of it was spent waiting for BUSY. If the
+picture is upside down, set `display.rotation = 180`. When it looks right, set
+`display.backend = "waveshare"` in `config.toml` and `sudo systemctl start zurich-air`.
+
+When the service stops cleanly (a shutdown, `systemctl stop`, a restart) the panel shows a
+calm "SWITCHED OFF" screen (in German, "AUSGESCHALTET") with the title and a plane, rather
+than a frozen radar. The panel rests in its low-power state between updates.
 
 ### Settings and the optional API key
 

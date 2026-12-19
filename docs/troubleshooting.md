@@ -9,10 +9,10 @@ computer* run in a terminal on your Mac, Linux or Windows computer; all others r
 Pi, over SSH. `<user>` is the user name you chose in Raspberry Pi Imager.
 
 > [!NOTE]
-> The e-paper backend is not written yet; it lands once the panel has arrived and been
-> inspected. Until then the Pi runs in **mock mode** and draws each frame to
-> `~/zurich-air/previews/latest.png`. Everything said here about "the display" applies to
-> that image.
+> The e-paper backend is written but still to be confirmed on the device (see
+> [Connect the panel](raspberry-pi.md#connect-the-panel)). In **mock mode** (the default)
+> the Pi draws each frame to `~/zurich-air/previews/latest.png`. Everything said here about
+> "the display" applies to that image.
 
 ## Start here
 

@@ -53,14 +53,16 @@ on the Pi.
 
 **Open**
 
-- [ ] **E-paper backend** (Milestone 6), written once the panel has arrived and been
-  inspected:
-  - identify the exact model and revision, and document the wiring;
-  - a refresh policy: when to do a full refresh, and how long one takes on this panel;
-  - `display.rotation`, which the config already accepts and only a hardware backend
-    applies;
-  - a neutral screen on shutdown, so that a stopped device never shows a frozen "live"
-    picture.
+- [x] **E-paper backend** (Milestone 6): the panel is the Waveshare 4.2inch V2 (SSD1683),
+  wiring documented; `display.backend = "waveshare"` with a full refresh first, partial
+  refreshes after and a full one every `display.full_refresh_every` frames; `display.rotation`
+  (0 and 180); a neutral "switched off" screen on a clean stop; `zurich-air panel-test`;
+  `doctor` checks SPI, GPIO and the libraries. Written without the hardware at hand.
+- [ ] **Measure the panel** (Milestone 6, on the device): run `panel-test`, then record the
+  real refresh times, how much ghosting builds up over partial refreshes and, from that, the
+  right `full_refresh_every`; confirm that partial refresh stays correct after the panel's
+  deep sleep between updates (the driver restores the previous frame into the panel's RAM
+  after waking; if the picture smears, keep the panel awake between updates instead).
 - [ ] **Verification on the device.** The install, the start at boot, the render time and
   the Wi-Fi fallback are done (see above). Still to check:
   - that the watchdog really restarts a hung process;
