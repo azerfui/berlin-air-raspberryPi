@@ -26,6 +26,7 @@ from zurich_air.config import (
     WelcomeConfig,
 )
 from zurich_air.data.airports import lookup
+from zurich_air.days.calendars import calendar_entries
 from zurich_air.rendering import fit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,12 +103,34 @@ def test_every_fixed_airport_is_bundled_and_named_in_both_languages(manual):
 
 
 def test_airport_rows_are_sorted_by_code_in_plain_words(manual):
-    rows = manual.airport_rows([lookup("EDDM"), lookup("EGLL"), lookup("LFLL")], "de")
+    rows = manual.airport_rows([lookup(c) for c in ("EDDM", "EGLL", "LICJ", "LIPE")], "de")
     assert rows == [
+        ("BLQ", "Bologna", ""),  # not curated; the airport's name would repeat the city
         ("LHR", "London", "Heathrow"),
-        ("LYS", "Colombier-Saugnieu", "Lyon Saint-Exupéry Airport"),  # not curated
         ("MUC", "München", ""),
+        ("PMO", "Palermo", "Falcone\u2013Borsellino Airport"),  # not curated
     ]
+
+
+@pytest.mark.parametrize(
+    ("icao", "english", "german"),
+    [
+        ("EPKK", "Kraków", "Krakau"),
+        ("LROP", "Bucharest", "Bukarest"),
+        ("EDDN", "Nuremberg", "Nürnberg"),
+        ("LIRQ", "Florence", "Florenz"),
+        ("LIRN", "Naples", "Neapel"),
+        ("LIPZ", "Venice", "Venedig"),
+        ("ESGG", "Gothenburg", "Göteborg"),
+        ("LCLK", "Larnaca", "Larnaka"),
+        ("LFLL", "Lyon", "Lyon"),  # OurAirports: Colombier-Saugnieu
+        ("LIMC", "Milan", "Mailand"),  # OurAirports: Ferno
+    ],
+)
+def test_cities_are_named_as_travellers_know_them(manual, icao, english, german):
+    airport = lookup(icao)
+    assert manual.airport_rows([airport], "en")[0][1] == english
+    assert manual.airport_rows([airport], "de")[0][1] == german
 
 
 # --- texts --------------------------------------------------------------------------------
@@ -120,6 +143,64 @@ def test_texts_in_both_languages(manual):
         assert en[key].strip() and de[key].strip(), key
         assert fields(en[key]) == fields(de[key]), key
     assert not any("ß" in text for text in de.values())
+
+
+# What each calendar's one-line description in the manual says for each special day id.
+DAY_WORDS = {
+    "christmas_eve": ("Christmas Eve", "Heiligabend"),
+    "christmas_day": ("and Christmas", "Weihnachten"),
+    "st_stephens_day": ("St Stephen", "Stephanstag"),
+    "new_years_eve": ("New Year's Eve", "Silvester"),
+    "new_years_day": ("and New Year,", "Neujahr"),
+    "epiphany": ("Epiphany", "Dreikönigstag"),
+    "good_friday": ("Good Friday", "Karfreitag"),
+    "easter_sunday": ("Easter and", "Ostern und"),
+    "easter_monday": ("Easter Monday", "Ostermontag"),
+    "ascension": ("Ascension", "Auffahrt"),
+    "whit_sunday": ("Pentecost", "Pfingsten"),
+    "whit_monday": ("Whit Monday", "Pfingstmontag"),
+    "mothers_day": ("Mother's", "Mutter"),
+    "fathers_day": ("Father's", "Vatertag"),
+    "federal_fast": ("Federal Fast", "Bettag"),
+    "swiss_national_day": ("National Day", "Nationalfeiertag"),
+    "berchtolds_day": ("Berchtold", "Berchtoldstag"),
+    "labour_day": ("Labour Day", "1.\u00a0Mai"),
+    "sechselaeuten": ("Sechseläuten", "Sechseläuten"),
+    "knabenschiessen": ("Knabenschiessen", "Knabenschiessen"),
+    "samichlaus": ("Samichlaus", "Samichlaus"),
+    "advent_1": ("Sundays of Advent", "Adventssonntage"),
+    "summer_time_begins": ("summer time", "Sommerzeit"),
+    "summer_time_ends": ("summer time", "Sommerzeit"),
+    "march_equinox": ("spring", "Frühlings"),
+    "september_equinox": ("autumn", "Herbstanfang"),
+    "june_solstice": ("longest", "längste"),
+    "december_solstice": ("shortest", "kürzeste"),
+}
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.parametrize("name", ["swiss", "zurich", "seasons"])
+def test_calendar_descriptions_name_every_day_the_calendar_shows(manual, name, language):
+    config = Config(display=DisplayConfig(language=language))
+    text = manual.MANUAL_TEXT[language][name]
+    ids = {i for _, i, _ in calendar_entries(name, 2027, config) if i} - {
+        f"advent_{n}" for n in (2, 3, 4)
+    }
+    for special_id in ids:
+        word = DAY_WORDS[special_id][language == "de"]
+        assert word in text, (name, special_id, word)
+    assert set(DAY_WORDS) >= ids  # a new day needs a word here, and so a mention in the text
+
+
+def test_characters_the_font_lacks_lose_their_diacritic_not_become_boxes(manual):
+    assert manual.printable("Henri Coandă") == "Henri Coanda"
+    assert manual.printable("București Țară łódź Győr") == "Bucuresti Tara lódz Gyor"
+    assert manual.printable("Zürich Köln Genève Málaga São") == "Zürich Köln Genève Málaga São"
+    assert manual.printable("Ж") == "?"
+    for char in "ășțłő":
+        assert manual.printable(char).isascii()
+    page = manual.Page()
+    assert page.text(0, 100, "ășțłő", 60) == page.text(0, 100, "astlo", 60)
 
 
 # --- the screen explained -----------------------------------------------------------------

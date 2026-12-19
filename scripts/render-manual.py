@@ -32,6 +32,7 @@ import importlib.util
 import math
 import re
 import sys
+import unicodedata
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -355,12 +356,20 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
         "swiss.head": "Swiss holidays",
         "swiss": (
             "Christmas Eve and Christmas, St Stephen's Day, New Year's Eve and New Year, "
-            "Easter and Easter Monday, Father's Day and the National Day on 1\u00a0August."
+            "Epiphany, Good Friday, Easter and Easter Monday, Ascension, Pentecost and Whit "
+            "Monday, Mother's and Father's Day, the Federal Fast and the National Day on "
+            "1\u00a0August."
         ),
         "zurich.head": "Zürich",
-        "zurich": "Sechseläuten, Samichlaus on 6\u00a0December and the four Sundays of Advent.",
+        "zurich": (
+            "Berchtold's Day, Labour Day on 1\u00a0May, Sechseläuten, Knabenschiessen, "
+            "Samichlaus on 6\u00a0December and the four Sundays of Advent."
+        ),
         "seasons.head": "Seasons",
-        "seasons": "The start and end of summer time, and the longest and the shortest day.",
+        "seasons": (
+            "The start and end of summer time, the first day of spring and of autumn, and "
+            "the longest and the shortest day."
+        ),
         "aviation.head": "Aviation history",
         "aviation": "{anniversaries} anniversaries of famous flights and firsts, in English.",
         "calendars.none": (
@@ -593,13 +602,20 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
         "off": "Aus.",
         "swiss.head": "Schweizer Feiertage",
         "swiss": (
-            "Heiligabend und Weihnachten, Stephanstag, Silvester und Neujahr, Ostern und "
-            "Ostermontag, Vatertag und der Nationalfeiertag am 1.\u00a0August."
+            "Heiligabend und Weihnachten, Stephanstag, Silvester und Neujahr, Dreikönigstag, "
+            "Karfreitag, Ostern und Ostermontag, Auffahrt, Pfingsten und Pfingstmontag, "
+            "Mutter- und Vatertag, Bettag und der Nationalfeiertag am 1.\u00a0August."
         ),
         "zurich.head": "Zürich",
-        "zurich": "Sechseläuten, Samichlaus am 6.\u00a0Dezember und die vier Adventssonntage.",
+        "zurich": (
+            "Berchtoldstag, 1.\u00a0Mai, Sechseläuten, Knabenschiessen, Samichlaus am "
+            "6.\u00a0Dezember und die vier Adventssonntage."
+        ),
         "seasons.head": "Jahreszeiten",
-        "seasons": "Beginn und Ende der Sommerzeit, der längste und der kürzeste Tag.",
+        "seasons": (
+            "Beginn und Ende der Sommerzeit, Frühlings- und Herbstanfang, der längste und "
+            "der kürzeste Tag."
+        ),
         "aviation.head": "Luftfahrtgeschichte",
         "aviation": "{anniversaries} Jahrestage berühmter Flüge und Premieren, auf Englisch.",
         "calendars.none": (
@@ -655,28 +671,55 @@ AIRPORT_SLOTS = 54  # 18 rows of three
 PLACE_NAMES: dict[str, tuple[str, str, str]] = {
     "BKPR": ("Pristina", "Pristina", ""),
     "CYUL": ("Montreal", "Montreal", "Trudeau"),
+    "DTTJ": ("Djerba", "Djerba", ""),
+    "EBAW": ("Antwerp", "Antwerpen", ""),
     "EBBR": ("Brussels", "Brüssel", ""),
+    "EDAH": ("Usedom", "Usedom", "Heringsdorf"),
     "EDDB": ("Berlin", "Berlin", "Brandenburg"),
     "EDDF": ("Frankfurt", "Frankfurt", ""),
     "EDDH": ("Hamburg", "Hamburg", ""),
     "EDDK": ("Cologne", "Köln", "Köln/Bonn"),
     "EDDL": ("Düsseldorf", "Düsseldorf", ""),
     "EDDM": ("Munich", "München", ""),
+    "EDDN": ("Nuremberg", "Nürnberg", ""),
+    "EDDP": ("Leipzig", "Leipzig", "Halle"),
     "EDDS": ("Stuttgart", "Stuttgart", ""),
+    "EDDV": ("Hanover", "Hannover", ""),
     "EFHK": ("Helsinki", "Helsinki", ""),
     "EGCC": ("Manchester", "Manchester", ""),
+    "EGGW": ("London", "London", "Luton"),
     "EGKK": ("London", "London", "Gatwick"),
     "EGLC": ("London", "London", "City"),
     "EGLL": ("London", "London", "Heathrow"),
     "EGPH": ("Edinburgh", "Edinburgh", ""),
+    "EGPK": ("Glasgow", "Glasgow", "Prestwick"),
     "EGSS": ("London", "London", "Stansted"),
     "EHAM": ("Amsterdam", "Amsterdam", "Schiphol"),
     "EIDW": ("Dublin", "Dublin", ""),
     "EKCH": ("Copenhagen", "Kopenhagen", "Kastrup"),
+    "ELLX": ("Luxembourg", "Luxemburg", "Findel"),
     "ENGM": ("Oslo", "Oslo", "Gardermoen"),
+    "EPGD": ("Gdańsk", "Danzig", "Lech Wałęsa"),
+    "EPKK": ("Kraków", "Krakau", "John Paul II"),
     "EPWA": ("Warsaw", "Warschau", "Chopin"),
+    "EPWR": ("Wrocław", "Breslau", "Copernicus"),
+    "ESGG": ("Gothenburg", "Göteborg", "Landvetter"),
     "ESSA": ("Stockholm", "Stockholm", "Arlanda"),
+    "FACT": ("Cape Town", "Kapstadt", ""),
     "FAOR": ("Johannesburg", "Johannesburg", "O. R. Tambo"),
+    "FIMP": ("Mauritius", "Mauritius", ""),
+    "FSIA": ("Mahé", "Mahé", "Seychelles"),
+    "GCFV": ("Fuerteventura", "Fuerteventura", ""),
+    "GCLA": ("La Palma", "La Palma", ""),
+    "GCLP": ("Gran Canaria", "Gran Canaria", ""),
+    "GCRR": ("Lanzarote", "Lanzarote", ""),
+    "GCTS": ("Tenerife", "Teneriffa", "Sur"),
+    "GMMX": ("Marrakesh", "Marrakesch", "Menara"),
+    "GVAC": ("Sal", "Sal", "Amílcar Cabral"),
+    "GVBA": ("Boa Vista", "Boa Vista", ""),
+    "HECA": ("Cairo", "Kairo", ""),
+    "HESX": ("Cairo", "Kairo", "Sphinx"),
+    "HTKJ": ("Kilimanjaro", "Kilimandscharo", ""),
     "KBOS": ("Boston", "Boston", "Logan"),
     "KEWR": ("New York", "New York", "Newark"),
     "KIAD": ("Washington", "Washington", "Dulles"),
@@ -685,38 +728,86 @@ PLACE_NAMES: dict[str, tuple[str, str, str]] = {
     "KMIA": ("Miami", "Miami", ""),
     "KORD": ("Chicago", "Chicago", "O'Hare"),
     "KSFO": ("San Francisco", "San Francisco", ""),
+    "LATI": ("Tirana", "Tirana", ""),
+    "LCLK": ("Larnaca", "Larnaka", ""),
+    "LDZA": ("Zagreb", "Zagreb", ""),
+    "LEAL": ("Alicante", "Alicante", ""),
     "LEBL": ("Barcelona", "Barcelona", "El Prat"),
     "LEMD": ("Madrid", "Madrid", "Barajas"),
     "LEMG": ("Málaga", "Málaga", ""),
+    "LEMH": ("Menorca", "Menorca", ""),
     "LEPA": ("Palma de Mallorca", "Palma de Mallorca", ""),
+    "LEZL": ("Seville", "Sevilla", ""),
+    "LFBO": ("Toulouse", "Toulouse", ""),
+    "LFBT": ("Lourdes", "Lourdes", ""),
+    "LFLL": ("Lyon", "Lyon", "Saint-Exupéry"),
+    "LFML": ("Marseille", "Marseille", "Provence"),
     "LFMN": ("Nice", "Nizza", "Côte d'Azur"),
+    "LFMT": ("Montpellier", "Montpellier", ""),
+    "LFOK": ("Vatry", "Vatry", ""),
     "LFPG": ("Paris", "Paris", "Charles de Gaulle"),
     "LFSB": ("Basel", "Basel", "EuroAirport"),
     "LGAV": ("Athens", "Athen", ""),
+    "LGIR": ("Heraklion", "Heraklion", ""),
+    "LGKF": ("Kefalonia", "Kefalonia", ""),
+    "LGKO": ("Kos", "Kos", ""),
+    "LGKR": ("Corfu", "Korfu", ""),
+    "LGRP": ("Rhodes", "Rhodos", ""),
+    "LGSA": ("Chania", "Chania", ""),
+    "LGSM": ("Samos", "Samos", ""),
+    "LGSR": ("Santorini", "Santorini", ""),
     "LHBP": ("Budapest", "Budapest", ""),
     "LIMC": ("Milan", "Mailand", "Malpensa"),
+    "LIML": ("Milan", "Mailand", "Linate"),
+    "LIPX": ("Verona", "Verona", ""),
+    "LIPZ": ("Venice", "Venedig", "Marco Polo"),
     "LIRF": ("Rome", "Rom", "Fiumicino"),
+    "LIRN": ("Naples", "Neapel", ""),
+    "LIRQ": ("Florence", "Florenz", "Peretola"),
+    "LJLJ": ("Ljubljana", "Ljubljana", ""),
     "LKPR": ("Prague", "Prag", ""),
     "LLBG": ("Tel Aviv", "Tel Aviv", "Ben Gurion"),
+    "LMML": ("Valletta", "Valletta", "Malta"),
+    "LOWG": ("Graz", "Graz", ""),
+    "LOWK": ("Klagenfurt", "Klagenfurt", ""),
     "LOWW": ("Vienna", "Wien", ""),
     "LPPR": ("Porto", "Porto", ""),
     "LPPT": ("Lisbon", "Lissabon", ""),
+    "LROP": ("Bucharest", "Bukarest", "Henri Coandă"),
     "LSGG": ("Geneva", "Genf", ""),
+    "LSZA": ("Lugano", "Lugano", ""),
     "LSZH": ("Zürich", "Zürich", ""),
+    "LTBJ": ("Izmir", "Izmir", ""),
+    "LTFJ": ("Istanbul", "Istanbul", "Sabiha Gökçen"),
     "LTFM": ("Istanbul", "Istanbul", ""),
+    "LWSK": ("Skopje", "Skopje", ""),
     "LYBE": ("Belgrade", "Belgrad", ""),
     "MDPC": ("Punta Cana", "Punta Cana", ""),
+    "MUHA": ("Havana", "Havanna", ""),
+    "OEJN": ("Jeddah", "Dschidda", ""),
+    "OERK": ("Riyadh", "Riad", ""),
     "OMAA": ("Abu Dhabi", "Abu Dhabi", ""),
     "OMDB": ("Dubai", "Dubai", ""),
+    "OOMS": ("Muscat", "Maskat", ""),
     "OTHH": ("Doha", "Doha", "Hamad"),
     "RJAA": ("Tokyo", "Tokio", "Narita"),
+    "RJGG": ("Nagoya", "Nagoya", "Chubu Centrair"),
+    "RJNS": ("Shizuoka", "Shizuoka", ""),
+    "SBGL": ("Rio de Janeiro", "Rio de Janeiro", "Galeão"),
     "SBGR": ("São Paulo", "São Paulo", "Guarulhos"),
+    "ULLI": ("St Petersburg", "Sankt Petersburg", "Pulkovo"),
+    "UUDD": ("Moscow", "Moskau", "Domodedovo"),
+    "UUEE": ("Moscow", "Moskau", "Sheremetyevo"),
     "VABB": ("Mumbai", "Mumbai", ""),
+    "VDSV": ("Sihanoukville", "Sihanoukville", ""),
     "VHHH": ("Hong Kong", "Hongkong", ""),
     "VIDP": ("Delhi", "Delhi", ""),
+    "VOGO": ("Goa", "Goa", ""),
     "VRMM": ("Malé, Maldives", "Malé, Malediven", ""),
     "VTBS": ("Bangkok", "Bangkok", "Suvarnabhumi"),
+    "VVTS": ("Ho Chi Minh City", "Ho-Chi-Minh-Stadt", ""),
     "WSSS": ("Singapore", "Singapur", "Changi"),
+    "ZBAA": ("Beijing", "Peking", ""),
 }
 
 
@@ -758,9 +849,16 @@ def airport_rows(airports: Sequence[Airport], language: str) -> list[tuple[str, 
             english, german, name = PLACE_NAMES[airport.icao]
             city = german if language == "de" else english
         else:
-            city, name = _municipality(airport) or airport.name, airport.name
+            city = _municipality(airport) or airport.name
+            name = "" if _plain(city) in _plain(airport.name) else airport.name  # no repeat
         rows.append((airport.display_code, city, name))
     return sorted(rows)
+
+
+def _plain(text: str) -> str:
+    """*text* in lower case without diacritics, for comparing names."""
+    stripped = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(c for c in stripped if not unicodedata.combining(c))
 
 
 def _municipality(airport: Airport) -> str:
@@ -1094,6 +1192,38 @@ def _font(size: int) -> ImageFont.FreeTypeFont:
     return docs.caption_font(size)
 
 
+@functools.cache
+def _can_draw(char: str) -> bool:
+    """Whether B612 has a glyph for *char* (a missing one is drawn as the same blank box as
+    any other code point the font lacks)."""
+    font = _font(60)
+
+    def look(c: str) -> tuple[bytes, tuple[int, int, int, int]]:
+        return bytes(font.getmask2(c)[0]), font.getbbox(c)
+
+    return char.isspace() or look(char) != look("\uffff")
+
+
+# Letters without a decomposition that Unicode normalisation can strip.
+_LOOKALIKES = str.maketrans({"ł": "l", "Ł": "L", "đ": "d", "Đ": "D", "\u0131": "i", "ø": "o",
+                             "Ø": "O", "ß": "ss", "ħ": "h", "Ħ": "H"})  # fmt: skip
+
+
+@functools.cache
+def _drawable(char: str) -> str:
+    if _can_draw(char):
+        return char
+    plain = unicodedata.normalize("NFKD", char).translate(_LOOKALIKES)
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    return plain if plain and all(_can_draw(c) for c in plain) else "?"
+
+
+def printable(text: str) -> str:
+    """*text* with every character the font cannot draw replaced by its letter without the
+    diacritic ("Coandă" -> "Coanda"), or by "?" if there is no such letter."""
+    return "".join(_drawable(c) for c in text)
+
+
 def _stroke(size: int) -> int:
     """How much bolder bold is: B612 Regular, outlined by this many pixels."""
     return max(1, round(size / 30))
@@ -1128,6 +1258,7 @@ class _Piece:
 def _words(markup: str, *, literal: bool = False) -> list[list[_Piece]]:
     """*markup* cut into words, each a list of pieces set without space between them; with
     *literal*, the text is bold as it is, without markup."""
+    markup = printable(markup)
     if literal:
         return [[_Piece("bold", word)] for word in markup.split()]
     pieces, at = [], 0
@@ -1188,6 +1319,7 @@ class Page:
     def text(self, x: float, baseline: float, text: str, size: int, *, bold: bool = False,
              tracking: float = 0, align: str = "left") -> float:  # fmt: skip
         """*text* on *baseline*, starting (or with *align* "right", ending) at *x*."""
+        text = printable(text)
         fnt, stroke = _font(size), _stroke(size) if bold else 0
         widths = [fnt.getlength(ch) + tracking for ch in text] if tracking else []
         width = (sum(widths) - tracking if tracking else fnt.getlength(text)) + 2 * stroke
@@ -1749,7 +1881,8 @@ def special_days_page(manual: Manual) -> Page:
             when = manual.day(entry.first) if last is None else manual.span(entry.first, last)
             lines = len(text_lines(f"**{when}**", TEXT, SIDE_COLUMN - 40))
             height = max(lines * TEXT_LEADING, 56 + (NOTE_LEADING if entry.last else 0)) + 40
-            if y + height > BOTTOM:
+            room = TEXT_LEADING if i < len(coming) - 1 else 0  # for the "and n more" line
+            if y + height + room > BOTTOM:
                 page.text(LEFT + SIDE_COLUMN, y + _cap(TEXT),
                           manual.t("more", more=len(coming) - i), TEXT)  # fmt: skip
                 break
