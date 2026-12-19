@@ -8,9 +8,13 @@ Waveshare's ``epd4in2_V2.py``:
 Everything else (the SPI and GPIO layer, the refresh policy, busy handling, the buffer) is
 this project's own. The hardware sits behind :class:`PanelBus`, so that tests can fake it.
 
-**Refresh policy.** The first frame after start is a full refresh (about 3 s, flashes);
-later frames are partial refreshes (about 0.5 s, no flash). Every
-``display.full_refresh_every`` frames a full refresh clears ghosting.
+**Refresh policy.** The first frame after start is a full refresh (about 2 s on the
+panel V2 in use, measured; it flashes); later frames are partial refreshes (about 0.9 s,
+no flash). Every ``display.full_refresh_every`` frames a full refresh clears ghosting. So
+does a big change: when more than ``FULL_REFRESH_CHANGE`` of the pixels differ from the
+frame on the panel (the welcome card to the radar, the radar to a NO DATA screen), a
+partial refresh could leave a faint ghost of the old picture, so the refresh is a full one
+and the count to the next periodic one starts again.
 
 **Rest between updates** (``display.sleep_between_updates``, the default).
 After every refresh the panel goes into deep sleep mode 1, which keeps its RAM, and is
@@ -40,6 +44,7 @@ BYTES_PER_ROW = WIDTH // 8
 BUFFER_SIZE = BYTES_PER_ROW * HEIGHT
 BUSY_TIMEOUT_S = 30.0
 BUSY_POLL_S = 0.005  # a few ms: BUSY is a plain GPIO read, and the CPU stays free
+FULL_REFRESH_CHANGE = 0.25  # share of changed pixels above which a refresh is a full one
 SLEEP_SETTLE_S = 0.1  # the reference waits 2 s after deep sleep; the command needs far less
 
 # Commands (SSD1683).
@@ -84,6 +89,11 @@ class PanelBus(Protocol):
         """Release SPI and the GPIO lines."""
 
 
+def changed_share(old: bytes, new: bytes) -> float:
+    """The share of pixels (bits) that differ between two frames of equal size."""
+    return (int.from_bytes(old, "big") ^ int.from_bytes(new, "big")).bit_count() / (len(old) * 8)
+
+
 class WaveshareDisplay:
     """The e-paper panel as a :class:`~zurich_air.display.base.Display`."""
 
@@ -106,6 +116,7 @@ class WaveshareDisplay:
         self._sleep = sleeper
         self.busy_timeout_s = busy_timeout_s
         self.frames = 0  # refreshed so far
+        self._partials = 0  # partial refreshes since the last full one
         self.last_busy_s = 0.0  # the last BUSY wait
         self.last_refresh_s = 0.0  # the last whole refresh, wake to sleep
         self._previous: bytes | None = None  # the frame on the panel
@@ -117,14 +128,21 @@ class WaveshareDisplay:
 
     def show(self, image: Image.Image) -> None:
         """Put *image* on the panel: a full refresh first, then partial ones, with a full
-        one on every ``display.full_refresh_every``-th frame."""
+        one after ``display.full_refresh_every - 1`` partial ones, or when the picture
+        changes a lot."""
         buffer = self.pack(image)
-        full = self._previous is None or self.frames % self.full_every == 0
-        self._refresh(buffer, full=full)
+        if self._previous is None:
+            reason = "first frame"
+        elif self._partials >= self.full_every - 1:
+            reason = "periodic"
+        else:
+            changed = changed_share(self._previous, buffer)
+            reason = f"big change {changed * 100:.0f} %" if changed > FULL_REFRESH_CHANGE else ""
+        self._refresh(buffer, reason=reason)
 
     def show_final(self, image: Image.Image) -> None:
         """The last frame before stopping: always a full refresh, for a clean picture."""
-        self._refresh(self.pack(image), full=True)
+        self._refresh(self.pack(image), reason="final frame")
 
     def close(self) -> None:
         try:
@@ -151,11 +169,12 @@ class WaveshareDisplay:
 
     # Refresh
 
-    def _refresh(self, buffer: bytes, *, full: bool) -> None:
+    def _refresh(self, buffer: bytes, *, reason: str) -> None:
+        """A full refresh when *reason* is given (or nothing is on the panel), else partial."""
+        full = bool(reason) or self._previous is None
         start = self._clock()
         self.last_busy_s = 0.0
         try:
-            full = full or self._previous is None
             # A full refresh always starts from init, as in the reference. A partial one
             # does too after sleep; when staying awake it carries on from the last update.
             if full or self.sleep_between or not self._awake:
@@ -166,6 +185,7 @@ class WaveshareDisplay:
                 self._write_partial(self._previous, buffer, restore_old=self.sleep_between)
             self._previous = buffer
             self.frames += 1
+            self._partials = 0 if full else self._partials + 1
             self._awake = not self.sleep_between
         except BaseException:
             self._previous = None  # the panel's state is unknown: the next frame is a full one
@@ -176,8 +196,9 @@ class WaveshareDisplay:
                 self._deep_sleep()
         self.last_refresh_s = self._clock() - start
         log.info(
-            "panel: %s refresh in %.2f s (%.2f s waiting for BUSY), frame %d",
+            "panel: %s refresh%s in %.2f s (%.2f s waiting for BUSY), frame %d",
             "full" if full else "partial",
+            f": {reason or 'no frame on the panel'}" if full else "",
             self.last_refresh_s,
             self.last_busy_s,
             self.frames,

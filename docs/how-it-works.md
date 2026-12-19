@@ -43,8 +43,12 @@ airport's weather report (METAR) every ten minutes, and the route files of the a
 it sees, which it keeps for a week; the airport and runway data is bundled with the code.
 Which services it uses, and on which terms, is described in [Data sources](data-sources.md).
 
-The e-paper driver is not written yet (it is Milestone 6 and waits for the panel). Until
-then the same picture is written to `previews/latest.png` by the mock display.
+On the device the picture goes to the e-paper panel (`display/waveshare.py`). The first
+frame is a full refresh (about 2 s, the panel flashes), later ones are partial refreshes
+(about 0.9 s, no flash), measured on a Pi Zero 2 W with the V2 panel. A frame that changes
+more than a quarter of the pixels, and every twentieth frame, is a full refresh too, so
+that no ghost of the old picture stays. Without the panel the same picture is written to
+`previews/latest.png` by the mock display.
 
 ## The pipeline
 
@@ -84,7 +88,7 @@ flowchart TD
     RE --> RA["rendering/radar.py"]
     RE --> FL["rendering/flight_list.py"]
     RE --> MO["display/mock.py<br/>latest.png"]
-    RE -.-> EB["e-paper backend<br/>not written yet"]
+    RE -.-> EB["e-paper backend"]
 ```
 
 | Stage | Module | What it does |
@@ -101,7 +105,7 @@ flowchart TD
 | Routes | `data/routes.py`, `processing/route_check.py`, `extras.py` | Looks up the scheduled routes of the listed aircraft in a cached table, keeps only those the aircraft is seen flying, and remembers them (see [Routes](#routes-only-when-they-check-out)). |
 | Airports | `data/airports.py` | Bundled OurAirports data: the runways of `airport.icao`, the position of every airport on a route, and the IATA codes the display shows. |
 | Render | `rendering/` | Draws the scene into a 1-bit image: `renderer.py` composes the header and the footer with the airport line, `radar.py` the scope, `flight_list.py` the rows. The renderer draws exactly the scene and invents nothing. |
-| Show | `display/` | `mock.py` writes PNG files. Every backend implements the two-method interface in `display/base.py` (`show`, `close`), the e-paper one included once it exists. |
+| Show | `display/` | `mock.py` writes PNG files. Every backend implements the two-method interface in `display/base.py` (`show`, `close`), the e-paper one included. |
 
 ## One update, step by step
 

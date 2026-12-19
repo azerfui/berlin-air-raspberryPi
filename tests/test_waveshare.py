@@ -178,7 +178,7 @@ def test_refresh_is_logged_with_kind_and_duration(caplog):
     with caplog.at_level("INFO", logger="zurich_air.display.waveshare"):
         display.show(WHITE)
         display.show(pixel_image(1, 1))
-    assert "full refresh in" in caplog.text and "partial refresh in" in caplog.text
+    assert "full refresh: first frame in" in caplog.text and "partial refresh in" in caplog.text
 
 
 def test_close_releases_the_bus_and_the_lock(tmp_path):
@@ -301,3 +301,44 @@ def test_a_lock_file_that_cannot_be_opened_is_a_clear_error(tmp_path):
             PanelLock(locked).acquire()
     finally:
         locked.chmod(0o600)
+
+
+def block_image(width):
+    image = Image.new("1", (400, 300), 255)
+    image.paste(0, (0, 0, width, 300))
+    return image
+
+
+def kind_of(bus):
+    update = next(e[1] for i, e in enumerate(bus.log) if i and bus.log[i - 1] == ("cmd", 0x22))
+    return "full" if update == b"\xf7" else "partial"
+
+
+def test_a_small_change_is_partial_and_a_big_one_is_full(caplog):
+    display, bus, _ = panel()
+    display.show(WHITE)
+    bus.take()
+    display.show(block_image(80))  # 20 % of the pixels
+    assert kind_of(bus) == "partial"
+    bus.take()
+    with caplog.at_level("INFO", logger="zurich_air.display.waveshare"):
+        display.show(WHITE)  # 20 % back again: still partial
+        assert kind_of(bus) == "partial"
+        bus.take()
+        display.show(block_image(120))  # 30 %
+    assert kind_of(bus) == "full"
+    assert "full refresh: big change 30 %" in caplog.text
+
+
+def test_a_big_change_restarts_the_count_to_the_periodic_full_refresh(caplog):
+    display, bus, _ = panel(full_refresh_every=3)
+    kinds = []
+    images = [WHITE, pixel_image(1, 1), block_image(200), block_image(201)]
+    with caplog.at_level("INFO", logger="zurich_air.display.waveshare"):
+        for image in [*images, block_image(202), block_image(203), block_image(204)]:
+            bus.take()
+            display.show(image)
+            kinds.append(kind_of(bus))
+    # first, partial, big change, partial, partial, periodic, partial
+    assert kinds == ["full", "partial", "full", "partial", "partial", "full", "partial"]
+    assert "first frame" in caplog.text and "periodic" in caplog.text

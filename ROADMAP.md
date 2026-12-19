@@ -58,11 +58,15 @@ on the Pi.
   refreshes after and a full one every `display.full_refresh_every` frames; `display.rotation`
   (0 and 180); a neutral "switched off" screen on a clean stop; `zurich-air panel-test`;
   `doctor` checks SPI, GPIO and the libraries. Written without the hardware at hand.
-- [ ] **Measure the panel** (Milestone 6, on the device): run `panel-test`, then record the
-  real refresh times, how much ghosting builds up over partial refreshes and, from that, the
-  right `full_refresh_every`; confirm that partial refresh stays correct after the panel's
-  deep sleep between updates (the driver restores the previous frame into the panel's RAM
-  after waking; if the picture smears, keep the panel awake between updates instead).
+- [ ] **Measure the panel** (Milestone 6, on the device). Done on 19 Dec 2026 (Pi Zero 2 W,
+  panel V2, `sleep_between_updates = true`): the model and revision are identified, the
+  rotation and the neutral "switched off" screen are right, and the refresh policy works.
+  A full refresh takes 1.97 to 2.01 s (1.60 s waiting for BUSY), a partial one 0.86 to
+  0.89 s (0.49 s). The panel test and the first 80 live updates looked right and sharp, so
+  partial refresh stays correct after deep sleep. A full refresh now also happens when
+  more than a quarter of the pixels change, against ghosting between very different
+  pictures. Still being observed: how many partial refreshes it takes before ghosting
+  shows, and from that the right `full_refresh_every`.
 - [ ] **Verification on the device.** The install, the start at boot, the render time and
   the Wi-Fi fallback are done (see above). Still to check:
   - that the watchdog really restarts a hung process;
@@ -82,10 +86,8 @@ Small improvements once v1 hangs on a wall. Ideas, not commitments.
   trails so that aircraft stand out. *Needs:* panel support, a second render mode (the
   renderer works in 1-bit from the start, and 1-bit must stay the default), and a look at
   how grey levels interact with refresh time.
-- **Partial refresh.** Update only what changed, faster and without the full-screen flash,
-  with a periodic full refresh to clear ghosting. *Needs:* panel support, and measurements
-  on the device of how many partial refreshes it takes before ghosting shows and how often
-  a full one is needed.
+- **Partial refresh.** Works on the device (see above). *Still open:* how many partial
+  refreshes it takes before ghosting shows and how often a full one is needed.
 - **SD-card longevity and automatic updates.** A read-only root file system (Raspberry Pi
   OS offers an overlay file system) so that power cuts cannot damage the card, and updates
   installed from tagged releases rather than from `main`. *Needs:* a place for the

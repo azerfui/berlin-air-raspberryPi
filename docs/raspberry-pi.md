@@ -594,6 +594,14 @@ When the service stops cleanly (a shutdown, `systemctl stop`, a restart) the pan
 calm "SWITCHED OFF" screen (in German, "AUSGESCHALTET") with the title and a plane, rather
 than a frozen radar. The panel rests in its low-power state between updates.
 
+Measured on a Raspberry Pi Zero 2 W with the V2 panel, with
+`sleep_between_updates = true`: a full refresh takes 1.97 to 2.01 s (1.60 s of it waiting
+for BUSY), a partial refresh 0.86 to 0.89 s (0.49 s waiting). A full refresh also happens
+by itself when more than a quarter of the pixels change (the welcome card to the radar, the
+radar to a NO DATA screen), because a partial one could leave a faint ghost of the old
+picture; the count to the next periodic full refresh then starts again. The log says why:
+`full refresh: big change 63 %`, `periodic` or `first frame`.
+
 ### Settings and the optional API key
 
 Edit `~/zurich-air/config.toml` (`nano ~/zurich-air/config.toml`; save with Ctrl-O, Enter,
