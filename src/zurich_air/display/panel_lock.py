@@ -35,7 +35,13 @@ class PanelLock:
         """Take the lock, or raise :class:`PanelInUseError` saying who may hold it."""
         if self._fd is not None:
             return
-        fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o666)
+        try:
+            fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o666)
+        except OSError as exc:
+            raise PanelInUseError(
+                f"cannot open the panel lock {self.path} ({exc.strerror}); it is "
+                f"{_owner(self.path)}: remove it with sudo rm {self.path}, or run as that user"
+            ) from exc
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -71,3 +77,16 @@ def _holder(fd: int) -> str:
     except OSError:
         return ""
     return f" (pid {pid})" if pid.isdigit() else ""
+
+
+def _owner(path: Path) -> str:
+    try:
+        uid = path.stat().st_uid
+    except OSError:
+        return "not accessible"
+    try:
+        import pwd
+
+        return f"owned by {pwd.getpwuid(uid).pw_name}"
+    except (ImportError, KeyError):
+        return f"owned by uid {uid}"

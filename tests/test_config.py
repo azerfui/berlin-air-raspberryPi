@@ -584,3 +584,13 @@ def test_full_refresh_every_defaults_to_20_and_quarter_turns_stay_fine_for_the_m
     path = tmp_path / "config.toml"
     path.write_text("[display]\nrotation = 90\nfull_refresh_every = 1\n")
     assert load_config(path).display.rotation == 90
+
+
+def test_sleep_between_updates_defaults_on_and_must_be_a_bool(tmp_path):
+    assert load_config(None).display.sleep_between_updates is True
+    path = tmp_path / "config.toml"
+    path.write_text("[display]\nsleep_between_updates = false\n")
+    assert load_config(path).display.sleep_between_updates is False
+    path.write_text('[display]\nsleep_between_updates = "no"\n')
+    with pytest.raises(ConfigError):
+        load_config(path)

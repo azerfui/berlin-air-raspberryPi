@@ -73,16 +73,15 @@ def run_panel_test(
     sleeper: Callable[[float], None] = time.sleep,
 ) -> None:
     """Drive *display* through the four steps, printing the timings with *out*."""
-    shown = 0
 
     def report(step: str) -> None:
-        nonlocal shown
-        shown += 1
         out(
             f"  {step}: {display.last_refresh_s:.2f} s in all, "
             f"{display.last_busy_s:.2f} s of it waiting for BUSY"
         )
 
+    mode = "asleep" if display.sleep_between else "initialised (awake)"
+    out(f"panel rests {mode} between updates (display.sleep_between_updates)")
     out("a) full refresh: test frame (the panel flashes)")
     display.show_final(calibration_frame(0))
     report("full refresh")

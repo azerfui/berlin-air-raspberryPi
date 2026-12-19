@@ -39,6 +39,7 @@ backend = "mock"            # "mock" writes PNGs, "waveshare" drives the e-paper
 width = 400
 height = 300
 rotation = 0                # 0 or 180 on the waveshare backend; only it applies this
+sleep_between_updates = true # e-paper: rest in deep sleep between updates; false = stay initialised
 full_refresh_every = 20     # e-paper: a full (flashing) refresh every N frames, partial ones between; 1 = always full
 output_dir = "previews"     # where the mock backend writes PNGs
 altitude_units = "aviation" # "aviation" (FL350 / 4500 ft, wind in KT) or "metric" (10 700 m, wind in KM/H)

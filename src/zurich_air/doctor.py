@@ -52,7 +52,7 @@ CONFIG_NAME = "config.toml"  # the installer's config file, in the app directory
 GPIO_DEVICE = Path("/dev/gpiochip0")  # the Pi Zero 2 W header: DC, RST and BUSY
 SPI_DEVICE = Path("/dev/spidev0.0")  # SPI0, chip select 0: the e-paper HAT
 SYSTEMD_RUNTIME = Path("/run/systemd/system")  # exists only when systemd is running
-HARDWARE_MODULES = ("spidev", "gpiozero")
+HARDWARE_MODULES = ("spidev", "gpiozero", "lgpio")
 # HARDWARE_PACKAGES in scripts/install-pi.sh; gpiozero uses lgpio as its pin library.
 HARDWARE_PACKAGES = ("python3-spidev", "python3-lgpio", "python3-gpiozero")
 SYSTEMCTL_TIMEOUT_S = 10.0

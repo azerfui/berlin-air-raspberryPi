@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import json
 import logging
 import sys
+import tempfile
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -338,20 +340,22 @@ def _panel_test(args: argparse.Namespace, parser: argparse.ArgumentParser) -> in
         parser.error(str(exc))
     # Partial refreshes throughout (the test asks for the full ones itself).
     panel = dataclasses.replace(config.display, full_refresh_every=10**6)
-    try:
-        display = create_waveshare(panel)  # the lock is taken here
-    except DisplayUnavailableError as exc:
-        print(f"zurich-air: error: {exc}", file=sys.stderr)
-        return 2
-    try:
-        run_panel_test(
-            display, Renderer(config).render(preview_scene("typical", config)), render_off(config)
-        )
-    except Exception as exc:
-        print(f"zurich-air: error: panel test failed: {exc}", file=sys.stderr)
-        return 1
-    finally:
-        display.close()
+    typical = Renderer(config).render(preview_scene("typical", config))
+    off = render_off(config)
+    # lgpio drops .lgd-nfy* files in the working directory: keep them out of the caller's
+    with tempfile.TemporaryDirectory() as scratch, contextlib.chdir(scratch):
+        try:
+            display = create_waveshare(panel)  # the lock is taken here
+        except DisplayUnavailableError as exc:
+            print(f"zurich-air: error: {exc}", file=sys.stderr)
+            return 2
+        try:
+            run_panel_test(display, typical, off)
+        except Exception as exc:
+            print(f"zurich-air: error: panel test failed: {exc}", file=sys.stderr)
+            return 1
+        finally:
+            display.close()
     return 0
 
 

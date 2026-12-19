@@ -29,6 +29,7 @@ def test_panel_test_runs_the_four_steps_and_prints_the_timings():
     typical, off = calibration_frame(0), calibration_frame(9)
     run_panel_test(display, typical, off, out=lines.append, sleeper=time.sleep)
     text = "\n".join(lines)
+    assert "rests asleep between updates" in text
     assert text.index("a) full") < text.index("b) partial") < text.index("c) the typical")
     assert text.index("c) the typical") < text.index("d) the off screen")
     assert text.count("waiting for BUSY") == 1 + 3 + 1 + 1

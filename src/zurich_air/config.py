@@ -96,6 +96,7 @@ class DisplayConfig:
     width: int = 400
     height: int = 300
     rotation: int = 0  # degrees, applied by hardware backends only
+    sleep_between_updates: bool = True  # e-paper: rest in deep sleep between updates
     full_refresh_every: int = 20  # e-paper: a full (flashing) refresh every N frames; 1 = always
     output_dir: str = "previews"
     altitude_units: str = "aviation"  # "aviation" (FL / ft, kt) or "metric" (m, km/h)

@@ -236,3 +236,68 @@ def test_default_lock_is_not_in_the_private_tmp_when_run_lock_exists(tmp_path, m
 
     monkeypatch.setattr(panel_lock, "RUN_LOCK", tmp_path)
     assert panel_lock.default_lock_path() == tmp_path / panel_lock.LOCK_NAME
+
+
+def test_staying_awake_inits_once_and_does_not_rewrite_the_old_frame():
+    display, bus, _ = panel(sleep_between_updates=False)
+    display.show(pixel_image(0, 0))
+    assert bus.log[-2:] != SLEEP and bus.log[0] == ("reset",)  # no sleep after a refresh
+    bus.take()
+    new = pixel_image(5, 5)
+    display.show(new)
+    assert bus.log == [
+        ("cmd", 0x3C), ("data", b"\x80"),
+        ("cmd", 0x21), ("data", b"\x00\x00"),
+        *WINDOW,
+        ("cmd", 0x24), ("data", display.pack(new)),
+        ("cmd", 0x22), ("data", b"\xff"),
+        ("cmd", 0x20),
+    ]  # fmt: skip
+    assert ("cmd", 0x26) not in bus.log and ("reset",) not in bus.log
+
+
+def test_staying_awake_re_inits_for_a_full_refresh_and_sleeps_on_close():
+    display, bus, _ = panel(sleep_between_updates=False, full_refresh_every=2)
+    for n in range(3):
+        bus.take()
+        display.show(pixel_image(n, n))
+    assert bus.log[0] == ("reset",) and ("data", b"\xf7") in bus.log  # the 3rd frame: full
+    bus.take()
+    display.close()
+    assert bus.log == SLEEP and bus.closed
+
+
+def test_sleeping_between_updates_does_not_sleep_again_on_close():
+    display, bus, _ = panel()
+    display.show(WHITE)
+    bus.take()
+    display.close()
+    assert bus.log == []
+
+
+def test_a_failed_refresh_while_awake_starts_over_with_a_full_one():
+    bus = FakeBus()
+    display, _, _ = panel(bus, sleep_between_updates=False)
+    display.show(WHITE)
+    bus.always_busy = True
+    with pytest.raises(PanelError):
+        display.show(pixel_image(1, 1))
+    bus.always_busy = False
+    bus.take()
+    display.show(pixel_image(2, 2))
+    assert bus.log[0] == ("reset",) and ("data", b"\xf7") in bus.log
+
+
+def test_a_lock_file_that_cannot_be_opened_is_a_clear_error(tmp_path):
+    locked = tmp_path / "panel.lock"
+    locked.touch()
+    locked.chmod(0)
+    try:
+        if os.access(locked, os.R_OK):
+            pytest.skip("permissions are not enforced (running as root)")
+        with pytest.raises(
+            PanelInUseError, match=r"cannot open the panel lock .*owned by .*sudo rm"
+        ):
+            PanelLock(locked).acquire()
+    finally:
+        locked.chmod(0o600)

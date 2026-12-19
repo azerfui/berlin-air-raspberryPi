@@ -12,10 +12,13 @@ this project's own. The hardware sits behind :class:`PanelBus`, so that tests ca
 later frames are partial refreshes (about 0.5 s, no flash). Every
 ``display.full_refresh_every`` frames a full refresh clears ghosting.
 
-**Rest between updates.** After every refresh the panel goes into deep sleep mode 1, which
-keeps its RAM, and is woken (reset and init) for the next one. A partial refresh compares
-the new frame in RAM 0x24 with the previous one in RAM 0x26, so after waking the driver
-writes the previous frame into 0x26 again rather than rely on the RAM surviving the reset.
+**Rest between updates** (``display.sleep_between_updates``, the default).
+After every refresh the panel goes into deep sleep mode 1, which keeps its RAM, and is
+woken (reset and init) for the next one. A partial refresh compares the new frame in RAM
+0x24 with the previous one in RAM 0x26, so after waking the driver writes the previous frame
+into 0x26 again rather than rely on the RAM surviving the reset.
+With ``sleep_between_updates = false`` the panel stays initialised, as in Waveshare's demo,
+and sleeps only on close.
 """
 
 from __future__ import annotations
@@ -96,6 +99,7 @@ class WaveshareDisplay:
     ) -> None:
         self.rotation = config.rotation
         self.full_every = config.full_refresh_every
+        self.sleep_between = config.sleep_between_updates
         self.bus = bus
         self._lock = lock
         self._clock = clock
@@ -105,6 +109,7 @@ class WaveshareDisplay:
         self.last_busy_s = 0.0  # the last BUSY wait
         self.last_refresh_s = 0.0  # the last whole refresh, wake to sleep
         self._previous: bytes | None = None  # the frame on the panel
+        self._awake = False  # initialised and not asleep (only when not sleeping between)
         if lock is not None:
             lock.acquire()  # raises PanelInUseError
 
@@ -123,6 +128,9 @@ class WaveshareDisplay:
 
     def close(self) -> None:
         try:
+            if self._awake:
+                self._awake = False
+                self._deep_sleep()
             self.bus.close()
         finally:
             if self._lock is not None:
@@ -147,18 +155,25 @@ class WaveshareDisplay:
         start = self._clock()
         self.last_busy_s = 0.0
         try:
-            self._wake()
-            if full or self._previous is None:
+            full = full or self._previous is None
+            # A full refresh always starts from init, as in the reference. A partial one
+            # does too after sleep; when staying awake it carries on from the last update.
+            if full or self.sleep_between or not self._awake:
+                self._wake()
+            if full:
                 self._write_full(buffer)
             else:
-                self._write_partial(self._previous, buffer)
+                self._write_partial(self._previous, buffer, restore_old=self.sleep_between)
             self._previous = buffer
             self.frames += 1
+            self._awake = not self.sleep_between
         except BaseException:
             self._previous = None  # the panel's state is unknown: the next frame is a full one
+            self._awake = False
             raise
         finally:
-            self._deep_sleep()
+            if self.sleep_between or not self._awake:
+                self._deep_sleep()
         self.last_refresh_s = self._clock() - start
         log.info(
             "panel: %s refresh in %.2f s (%.2f s waiting for BUSY), frame %d",
@@ -195,15 +210,16 @@ class WaveshareDisplay:
         self.bus.data(buffer)
         self._update(UPDATE_FULL)
 
-    def _write_partial(self, previous: bytes, buffer: bytes) -> None:
-        """The reference's ``display_Partial()``, with the previous frame put back into
-        RAM 0x26 first (the panel has been asleep since)."""
+    def _write_partial(self, previous: bytes, buffer: bytes, *, restore_old: bool) -> None:
+        """The reference's ``display_Partial()``. After sleep (*restore_old*) the previous
+        frame is put back into RAM 0x26 first; awake, the reference writes only 0x24."""
         self._send(BORDER_WAVEFORM, 0x80)
         self._send(DISPLAY_UPDATE_CONTROL_1, 0x00, 0x00)
         self._set_window()
-        self.bus.command(WRITE_RAM_OLD)
-        self.bus.data(previous)
-        self._set_window()  # the counters moved while writing
+        if restore_old:
+            self.bus.command(WRITE_RAM_OLD)
+            self.bus.data(previous)
+            self._set_window()  # the counters moved while writing
         self.bus.command(WRITE_RAM_NEW)
         self.bus.data(buffer)
         self._update(UPDATE_PARTIAL)
@@ -248,15 +264,16 @@ class SpiGpioBus:
 
     SPI_BUS, SPI_DEVICE, SPI_HZ = 0, 0, 4_000_000
     DC_PIN, RST_PIN, BUSY_PIN = 25, 17, 24  # BCM numbers
-    CHUNK = 4096  # spidev's default transfer limit
 
     def __init__(self) -> None:
         import spidev
         from gpiozero import DigitalInputDevice, DigitalOutputDevice
+        from gpiozero.pins.lgpio import LGPIOFactory
 
-        self._dc = DigitalOutputDevice(self.DC_PIN, initial_value=False)
-        self._rst = DigitalOutputDevice(self.RST_PIN, initial_value=True)
-        self._busy = DigitalInputDevice(self.BUSY_PIN, pull_up=False)
+        factory = LGPIOFactory()  # explicit: a missing lgpio must fail, not fall back
+        self._dc = DigitalOutputDevice(self.DC_PIN, initial_value=False, pin_factory=factory)
+        self._rst = DigitalOutputDevice(self.RST_PIN, initial_value=True, pin_factory=factory)
+        self._busy = DigitalInputDevice(self.BUSY_PIN, pull_up=False, pin_factory=factory)
         self._spi = spidev.SpiDev()
         self._spi.open(self.SPI_BUS, self.SPI_DEVICE)
         self._spi.max_speed_hz = self.SPI_HZ
@@ -272,12 +289,11 @@ class SpiGpioBus:
 
     def command(self, byte: int) -> None:
         self._dc.off()
-        self._spi.writebytes([byte])
+        self._spi.writebytes2([byte])
 
     def data(self, payload: bytes) -> None:
         self._dc.on()
-        for start in range(0, len(payload), self.CHUNK):
-            self._spi.writebytes(list(payload[start : start + self.CHUNK]))
+        self._spi.writebytes2(payload)  # any length: spidev splits it itself
 
     def busy(self) -> bool:
         return bool(self._busy.value)

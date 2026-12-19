@@ -571,8 +571,9 @@ backend. On the board, the **BS** jumper (or switch) must be at **0**, which sel
 | BUSY | 18 | GPIO24 | busy (high while the panel works) |
 
 Pin 1 is the square pad at the end of the header nearest the microSD slot. The pins
-come in pairs across the header (1 and 2, then 3 and 4, and so on), odd numbers in one row
-and even numbers in the other. Check each wire against the
+come in pairs across the header (1 and 2, then 3 and 4, and so on): odd numbers on the inner
+row, even numbers along the board edge. **Pin 2 is 5 V and sits right next to pin 1: never
+put VCC there.** Check each wire against the
 table once more before powering on. Then, with the Pi back on and the service stopped
 (`sudo systemctl stop zurich-air`; the panel can only be driven by one process at a
 time):
