@@ -328,7 +328,7 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
         "data": (
             "Aircraft send out their position by radio, several times a second; this is "
             "called ADS-B. Volunteers all over the world receive these signals and share "
-            "them for free. Every minute the display asks them which aircraft are around "
+            "them for free. The display asks them {every} which aircraft are around "
             "{place}. The weather is the airport's official report."
         ),
         "privacy.head": "Privacy",
@@ -577,7 +577,7 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
         "data": (
             "Flugzeuge funken mehrmals pro Sekunde ihre Position; das heisst ADS-B. "
             "Freiwillige auf der ganzen Welt empfangen diese Signale und teilen sie "
-            "kostenlos. Jede Minute fragt das Gerät sie, welche Flugzeuge rund um {place} "
+            "kostenlos. Das Gerät fragt sie {every}, welche Flugzeuge rund um {place} "
             "unterwegs sind. Das Wetter ist der offizielle Bericht des Flughafens."
         ),
         "privacy.head": "Privatsphäre",
