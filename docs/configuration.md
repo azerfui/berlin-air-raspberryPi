@@ -397,6 +397,7 @@ Every text may use `{name}` only.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `contact` | `""` | A line for the printed user manual (`scripts/render-manual.py`) saying whom to ask when something is wrong. Empty leaves it out. |
+| `upcoming` | `true` | Whether the manual's last page lists the next 12 months of your own days and countdowns. `false` keeps them secret for a gift: the page then says only that a few days of your own are a surprise, and its example greeting is a built-in day. Without own days it changes nothing. |
 
 ## The adsb.lol API key
 

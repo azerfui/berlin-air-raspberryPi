@@ -248,6 +248,7 @@ class WelcomeConfig:
 @dataclass(frozen=True)
 class ManualConfig:
     contact: str = ""  # a line for the printed manual: whom to ask when something is wrong
+    upcoming: bool = True  # list the coming personal days and countdowns; false keeps them secret
 
 
 @dataclass(frozen=True)

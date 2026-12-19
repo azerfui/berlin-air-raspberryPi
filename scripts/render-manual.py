@@ -376,6 +376,7 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
             "None is switched on yet. Whoever set up the display can switch them on."
         ),
         "coming": "Coming up",
+        "surprise": "Plus a few days of your own. Which ones is a surprise.",
         "own.head": "Days of your own",
         "coming.from": "The next 12 months, from {day}",
         "countdown": "counting down, one day less each day",
@@ -622,6 +623,7 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
             "Noch keiner ist eingeschaltet. Wer das Gerät eingerichtet hat, kann sie einschalten."
         ),
         "coming": "Demnächst",
+        "surprise": "Dazu kommen ein paar eigene Tage. Welche, wird nicht verraten.",
         "own.head": "Eigene Tage",
         "coming.from": "Die nächsten 12 Monate, ab {day}",
         "countdown": "zählt herunter, jeden Tag einen weniger",
@@ -1846,7 +1848,8 @@ def special_days_page(manual: Manual) -> Page:
     config = manual.config
     y = _header(page, manual.t("p6"), manual.t("p6.intro"))
     coming = coming_days(config, manual.start)
-    if coming:
+    secret = bool(coming) and not config.manual.upcoming  # a gift: no personal text is printed
+    if coming and not secret:
         example, when = Greeting(coming[0].text, coming[0].icon), coming[0].first
     else:
         when = synthetic.TIMESTAMP.date()  # 24 December
@@ -1869,7 +1872,9 @@ def special_days_page(manual: Manual) -> Page:
                            NOTE, NOTE_LEADING) + 26  # fmt: skip
 
     y = _heading(page, y + 50, manual.t("coming" if coming else "own.head"))
-    if not coming:
+    if secret:
+        page.paragraph(LEFT, y, WIDTH, manual.t("surprise"))
+    elif not coming:
         y = page.paragraph(LEFT, y, WIDTH * 0.86, manual.t("own")) + 10
         sample = Greeting(manual.t("sample.countdown"), "gift")
         _strip(page, header_strip(manual.frame, sample), y + 30)

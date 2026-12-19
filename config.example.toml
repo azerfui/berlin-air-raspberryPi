@@ -110,6 +110,7 @@ cache_dir = "cache/routes"  # relative to the working directory; must be writabl
 # Printed in the user manual (scripts/render-manual.py): whom to ask when something is wrong.
 # [manual]
 # contact = "Ask Sam"
+# upcoming = true           # false: the manual does not list your own days and countdowns (a surprise)
 
 [personal]
 name = ""                   # who the screen is for; {name} in the texts below stands for it

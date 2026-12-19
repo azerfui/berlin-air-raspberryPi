@@ -550,3 +550,13 @@ def test_since_loads(tmp_path):
         '[[days.personal]]\ndate = "05-17"\ntext = "{years}. FIRMENJUBILÄUM"\nsince = 2010\n'
     )
     assert load_config(path).days.personal[0].since == 2010
+
+
+def test_manual_upcoming_defaults_true_and_must_be_a_bool(tmp_path):
+    assert Config().manual.upcoming is True
+    path = tmp_path / "config.toml"
+    path.write_text("[manual]\nupcoming = false\n")
+    assert load_config(path).manual.upcoming is False
+    path.write_text('[manual]\nupcoming = "no"\n')
+    with pytest.raises(ConfigError, match="upcoming"):
+        load_config(path)

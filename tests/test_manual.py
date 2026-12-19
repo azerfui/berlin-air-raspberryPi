@@ -408,6 +408,70 @@ def test_personal_settings_change_the_pages(manual):
     assert changed == [1, 2, 3, 5, 6]  # the airport codes stay
 
 
+def secret_config(text: str, *, upcoming: bool) -> Config:
+    return Config(
+        personal=PersonalConfig(name=text),
+        days=DaysConfig(
+            calendars=("swiss",),
+            personal=(PersonalDay("05-17", f"{text} IS HERE", "cake"),),
+            countdowns=(Countdown("2027-05-01", "2027-06-12", f"{{days}} DAYS FOR {text}"),),
+        ),
+        manual=ManualConfig(upcoming=upcoming),
+    )
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_upcoming_false_keeps_personal_texts_out_of_every_page(manual, language, monkeypatch):
+    seen: list[str] = []
+    for name in ("header_strip", "header_label"):
+        original = getattr(manual, name)
+
+        def spy(config, greeting, original=original):
+            seen.append(greeting.text)
+            return original(config, greeting)
+
+        monkeypatch.setattr(manual, name, spy)
+    pages = {
+        text: manual.render_pages(secret_config(text, upcoming=False), language, (), START)
+        for text in ("ALEX", "ZED")
+    }
+    assert not any("ALEX" in t or "ZED" in t for t in seen)
+    # nothing personal reaches any page: changing every personal text changes no pixel
+    assert [p.tobytes() for p in pages["ALEX"]] == [p.tobytes() for p in pages["ZED"]]
+    listed = manual.render_pages(secret_config("ALEX", upcoming=True), language, (), START)
+    assert listed[5].tobytes() != pages["ALEX"][5].tobytes()
+
+
+def test_upcoming_false_says_the_days_are_a_surprise(manual):
+    for language, line in (
+        ("en", "Plus a few days of your own. Which ones is a surprise."),
+        ("de", "Dazu kommen ein paar eigene Tage. Welche, wird nicht verraten."),
+    ):
+        assert manual.make_manual(Config(), language, (), START).t("surprise") == line
+    said: list[str] = []
+    original = manual.Page.paragraph
+
+    def spy(self, x, top, width, markup, *args, **kwargs):
+        said.append(markup)
+        return original(self, x, top, width, markup, *args, **kwargs)
+
+    manual.Page.paragraph = spy
+    try:
+        manual.render_pages(secret_config("ALEX", upcoming=False), "en", (), START)
+        assert "Plus a few days of your own. Which ones is a surprise." in said
+        said.clear()
+        manual.render_pages(secret_config("ALEX", upcoming=True), "en", (), START)
+        assert "Plus a few days of your own. Which ones is a surprise." not in said
+    finally:
+        manual.Page.paragraph = original
+
+
+def test_upcoming_changes_nothing_without_personal_days(manual):
+    on = manual.render_pages(Config(), "en", (), START)
+    off = manual.render_pages(Config(manual=ManualConfig(upcoming=False)), "en", (), START)
+    assert [p.tobytes() for p in on] == [p.tobytes() for p in off]
+
+
 def test_numbers_are_written_as_each_language_writes_them(manual):
     config = Config(
         radar=RadarConfig(range_km=45, ring_step_km=15),
