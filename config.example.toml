@@ -142,6 +142,12 @@ sechselaeuten = []          # ["2027-04-19"]: the date to use, in years the comp
 # text_one = "One day to the party"   # optional: the last day
 # icon = "star"
 
+# A yearly countdown: target is "MM-DD" and days_before (1 to 60) takes the place of start.
+# [[days.countdowns]]
+# target = "07-14"
+# days_before = 20
+# text = "NOCH {days} TAGE BIS ZU DEN FERIEN"
+
 # A boarding pass shown for a while when the system starts, then the radar.
 # [welcome]
 # passenger = "{name}"

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from zurich_air.config import Config, PersonalDay, parse_day
+from zurich_air.config import Config, Countdown, PersonalDay, parse_day
 from zurich_air.days import Greeting, dates
 from zurich_air.days.calendars import calendar_days
 
@@ -25,6 +25,17 @@ def personal_date(entry: PersonalDay, year: int) -> date | None:
     return dates.yearly(year, month, dom)
 
 
+def countdown_span(countdown: Countdown, year: int) -> tuple[date, date]:
+    """The first day shown and the target of *countdown*; a yearly one is the one whose target
+    falls in *year* (it may start in the year before). A full-date countdown is the same
+    whatever the year."""
+    fixed, month, dom = parse_day(countdown.target)
+    if fixed is not None:
+        return _full_date(countdown.start), date(fixed, month, dom)
+    target = dates.yearly(year, month, dom)
+    return target - timedelta(days=countdown.days_before or 0), target
+
+
 def greetings_on(day: date, config: Config) -> list[Greeting]:
     """Every greeting for *day*: personal days, then countdowns, then each calendar."""
     name = config.personal.name
@@ -34,11 +45,15 @@ def greetings_on(day: date, config: Config) -> list[Greeting]:
             continue
         found.append(Greeting(entry.text.format(name=name).upper(), entry.icon))
     for countdown in config.days.countdowns:
-        start, target = (_full_date(d) for d in (countdown.start, countdown.target))
-        if start <= day < target:
-            left = (target - day).days
-            text = countdown.text_one if left == 1 and countdown.text_one else countdown.text
-            found.append(Greeting(text.format(days=left, name=name).upper(), countdown.icon))
+        for year in (day.year, day.year + 1):  # a yearly one may run into the new year
+            start, target = countdown_span(countdown, year)
+            if start <= day < target:
+                break
+        else:
+            continue
+        left = (target - day).days
+        text = countdown.text_one if left == 1 and countdown.text_one else countdown.text
+        found.append(Greeting(text.format(days=left, name=name).upper(), countdown.icon))
     for calendar in config.days.calendars:
         found.extend(g for d, g in calendar_days(calendar, day.year, config) if d == day)
     return found

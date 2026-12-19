@@ -374,6 +374,49 @@ def test_rotation_interval_is_only_checked_when_rotating(tmp_path):
             '[[days.countdowns]]\nstart = "2026-12-24"\ntarget = "2027-06-12"\ntext = "SOON"\n',
             "days.countdowns[1].text",
         ),
+        (  # a yearly target needs days_before ...
+            '[[days.countdowns]]\ntarget = "07-14"\ntext = "{days} TO GO"\n',
+            "days.countdowns[1].days_before",
+        ),
+        (  # ... in 1..60 ...
+            '[[days.countdowns]]\ntarget = "07-14"\ndays_before = 61\ntext = "{days} TO GO"\n',
+            "days.countdowns[1].days_before",
+        ),
+        (
+            '[[days.countdowns]]\ntarget = "07-14"\ndays_before = 0\ntext = "{days} TO GO"\n',
+            "days.countdowns[1].days_before",
+        ),
+        (
+            '[[days.countdowns]]\ntarget = "07-14"\ndays_before = 5.5\ntext = "{days} TO GO"\n',
+            "days.countdowns[1].days_before",
+        ),
+        (  # ... and no start
+            '[[days.countdowns]]\nstart = "2027-07-01"\ntarget = "07-14"\ndays_before = 5\n'
+            'text = "{days} TO GO"\n',
+            "days.countdowns[1].start",
+        ),
+        (  # a full-date target forbids days_before
+            '[[days.countdowns]]\nstart = "2027-07-01"\ntarget = "2027-07-14"\ndays_before = 5\n'
+            'text = "{days} TO GO"\n',
+            "days.countdowns[1].days_before",
+        ),
+        (
+            '[[days.countdowns]]\ntarget = "2027-07-14"\ntext = "{days} TO GO"\n',
+            "days.countdowns[1].start",
+        ),
+        (
+            '[[days.countdowns]]\ntarget = "07-14"\ndays_before = 5\ntext = "SOON"\n',
+            "days.countdowns[1].text",
+        ),
+        (
+            '[[days.countdowns]]\ntarget = "13-14"\ndays_before = 5\ntext = "{days}"\n',
+            "days.countdowns[1].target",
+        ),
+        (
+            '[[days.countdowns]]\ntarget = "07-14"\ndays_before = 60\n'
+            'text = "NOCH {days} TAGE BIS ZU DEN GROSSEN FERIEN"\n',
+            "days.countdowns[1].text",
+        ),  # too wide
         ('[welcome]\nmessage = "Hi"\n', "welcome.passenger"),
         ('[welcome]\npassenger = "ALEX"\nduration_s = 5\n', "welcome.duration_s"),
         ('[welcome]\npassenger = "{name}"\n', "welcome.passenger"),  # personal.name unset
@@ -468,3 +511,13 @@ def test_docs_list_every_special_day_id():
     text = (ROOT / "docs" / "configuration.md").read_text()
     for special_id in config.SPECIAL_DAY_IDS:
         assert f"`{special_id}`" in text, special_id
+
+
+def test_yearly_countdown_loads(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(
+        '[[days.countdowns]]\ntarget = "07-14"\ndays_before = 20\n'
+        'text = "NOCH {days} TAGE BIS ZU DEN FERIEN"\ntext_one = "MORGEN GEHT ES LOS"\n'
+    )
+    (countdown,) = load_config(path).days.countdowns
+    assert (countdown.start, countdown.target, countdown.days_before) == ("", "07-14", 20)

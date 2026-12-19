@@ -48,3 +48,16 @@ def test_countdown_is_measured_at_its_longest():
         config
     )
     assert ("days.countdowns[1].text_one", "MORGEN IST DAS FEST", True) in fit.header_texts(config)
+
+
+def test_yearly_countdown_is_measured_at_days_before():
+    config = Config(
+        days=DaysConfig(
+            countdowns=(
+                Countdown("", "07-14", "Noch {days} Tage bis zu den Ferien", days_before=60),
+            )
+        )
+    )
+    assert ("days.countdowns[1].text", "NOCH 60 TAGE BIS ZU DEN FERIEN", True) in fit.header_texts(
+        config
+    )

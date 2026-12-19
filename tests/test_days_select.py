@@ -1,3 +1,4 @@
+import dataclasses
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
@@ -120,3 +121,39 @@ def test_overridden_calendar_day_is_selected_with_the_name():
         days=DaysConfig(calendars=("swiss",), texts={"christmas_day": DayText("Merry {name}")}),
     )
     assert greetings_on(date(2026, 12, 25), config) == [Greeting("MERRY ALEX", "tree")]
+
+
+def yearly_countdown(target, days_before, **kw):
+    countdown = Countdown("", target, "{days} days to the holidays", "One day to the holidays")
+    return Config(
+        days=DaysConfig(countdowns=(dataclasses.replace(countdown, days_before=days_before, **kw),))
+    )
+
+
+def test_yearly_countdown_shows_every_year_and_stops_the_day_before():
+    cfg = yearly_countdown("07-14", 5)
+    for year in (2026, 2027):
+        assert greetings_on(date(year, 7, 8), cfg) == []
+        assert greetings_on(date(year, 7, 9), cfg) == [Greeting("5 DAYS TO THE HOLIDAYS", "star")]
+        assert greetings_on(date(year, 7, 12), cfg) == [Greeting("2 DAYS TO THE HOLIDAYS", "star")]
+        assert greetings_on(date(year, 7, 13), cfg) == [Greeting("ONE DAY TO THE HOLIDAYS", "star")]
+        assert greetings_on(date(year, 7, 14), cfg) == []
+
+
+def test_yearly_countdown_crosses_new_year():
+    cfg = yearly_countdown("01-02", 5)
+    assert greetings_on(date(2026, 12, 27), cfg) == []
+    assert greetings_on(date(2026, 12, 28), cfg) == [Greeting("5 DAYS TO THE HOLIDAYS", "star")]
+    assert greetings_on(date(2027, 1, 1), cfg) == [Greeting("ONE DAY TO THE HOLIDAYS", "star")]
+    assert greetings_on(date(2027, 1, 2), cfg) == []
+    assert greetings_on(date(2027, 12, 28), cfg) == [Greeting("5 DAYS TO THE HOLIDAYS", "star")]
+
+
+def test_yearly_countdown_to_february_29_follows_the_yearly_rule():
+    cfg = yearly_countdown("02-29", 3)
+    assert greetings_on(date(2028, 2, 26), cfg) == [Greeting("3 DAYS TO THE HOLIDAYS", "star")]
+    assert greetings_on(date(2028, 2, 28), cfg) == [Greeting("ONE DAY TO THE HOLIDAYS", "star")]
+    assert greetings_on(date(2028, 2, 29), cfg) == []
+    assert greetings_on(date(2027, 2, 25), cfg) == [Greeting("3 DAYS TO THE HOLIDAYS", "star")]
+    assert greetings_on(date(2027, 2, 27), cfg) == [Greeting("ONE DAY TO THE HOLIDAYS", "star")]
+    assert greetings_on(date(2027, 2, 28), cfg) == []  # the target day itself, as in 2028

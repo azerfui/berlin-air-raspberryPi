@@ -192,6 +192,23 @@ def test_the_next_twelve_months(manual):
     assert manual.coming_days(Config(), START) == []
 
 
+def test_coming_yearly_countdowns(manual):
+    config = Config(
+        days=DaysConfig(
+            countdowns=(
+                Countdown("", "01-02", "{days} DAYS TO THE HOLIDAYS", days_before=20),
+                Countdown("", "07-14", "{days} DAYS TO GO", "LAST DAY", days_before=5),
+            )
+        )
+    )
+    coming = manual.coming_days(config, START)  # 2026-12-19
+    assert [(c.first, c.last, c.text) for c in coming] == [
+        (date(2026, 12, 19), date(2027, 1, 1), "14 DAYS TO THE HOLIDAYS"),  # already running
+        (date(2027, 7, 9), date(2027, 7, 13), "5 DAYS TO GO"),
+        (date(2027, 12, 13), date(2028, 1, 1), "20 DAYS TO THE HOLIDAYS"),  # the next round
+    ]
+
+
 def test_coming_days_honour_from_and_until_year(manual):
     config = Config(
         days=DaysConfig(

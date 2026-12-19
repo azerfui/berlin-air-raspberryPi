@@ -349,15 +349,27 @@ Errors name the entry, counted from 1: `days.personal[1].date: missing; use "MM-
 
 ### `[[days.countdowns]]`
 
-A counter in the header from `start` until the day before `target`.
+A counter in the header on the days before a target day, ending the day before it. Give
+either a full-date `target` with a `start` (once), or a yearly `target` with `days_before`
+(every year).
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `start` | required | First day shown, `"YYYY-MM-DD"`; must be before `target`. |
-| `target` | required | The day counted down to, `"YYYY-MM-DD"`. |
-| `text` | required | Header text; must contain `{days}`, the days left. May use `{name}`. Measured at its longest, on the first day. |
+| `start` | required with a full-date `target` | First day shown, `"YYYY-MM-DD"`; must be before `target`. Not allowed with a yearly `target`. |
+| `target` | required | The day counted down to: `"YYYY-MM-DD"` for one time, or `"MM-DD"` for every year (`"02-29"` is 28 February in other years, as for personal days). |
+| `days_before` | required with a yearly `target` | A whole number from 1 to 60: the countdown shows on this many days before the target, every year, also across New Year (`target = "01-02"` with `days_before = 5` starts on 28 December). An error with a full-date `target`. |
+| `text` | required | Header text; must contain `{days}`, the days left. May use `{name}`. Measured at its longest: on the first day, or with `days_before` days left. |
 | `text_one` | `""` | Used when one day is left. May use `{name}`. |
 | `icon` | `"star"` | As for personal days. |
+
+```toml
+# Every year from 20 days before 14 July until 13 July.
+[[days.countdowns]]
+target = "07-14"
+days_before = 20
+text = "NOCH {days} TAGE BIS ZU DEN FERIEN"
+text_one = "MORGEN BEGINNEN DIE FERIEN"
+```
 
 ### `[welcome]`
 

@@ -52,7 +52,7 @@ from zurich_air.data.reference import operator_name
 from zurich_air.data.routes import cached_routes
 from zurich_air.days import Greeting, dates
 from zurich_air.days.calendars import calendar_days, load_anniversaries
-from zurich_air.days.select import ALTERNATE_EVERY_MIN, personal_date
+from zurich_air.days.select import ALTERNATE_EVERY_MIN, countdown_span, personal_date
 from zurich_air.processing.geo import M_PER_FT
 from zurich_air.processing.route_check import VerifiedRoute
 from zurich_air.rendering import fit, formatting
@@ -797,14 +797,16 @@ def coming_days(config: Config, start: date) -> list[Coming]:
         if when is not None and start <= when < end:
             found.append(Coming(when, None, entry.text.format(name=name).upper(), entry.icon))
     for countdown in config.days.countdowns:
-        target = date.fromisoformat(countdown.target)
-        first = max(date.fromisoformat(countdown.start), start)
-        last = target - timedelta(days=1)
-        if first <= last and first < end:
-            left = (target - first).days
-            text = countdown.text_one if left == 1 and countdown.text_one else countdown.text
-            text = text.format(days=left, name=name).upper()
-            found.append(Coming(first, last, text, countdown.icon))
+        # a yearly one comes round again; a full-date one is the same span every year
+        spans = {countdown_span(countdown, year) for year in range(start.year, start.year + 3)}
+        for began, target in sorted(spans):
+            first = max(began, start)
+            last = target - timedelta(days=1)
+            if first <= last and first < end:
+                left = (target - first).days
+                text = countdown.text_one if left == 1 and countdown.text_one else countdown.text
+                text = text.format(days=left, name=name).upper()
+                found.append(Coming(first, last, text, countdown.icon))
     return sorted(found, key=lambda c: c.first)
 
 

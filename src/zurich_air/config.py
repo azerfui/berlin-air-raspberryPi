@@ -205,13 +205,18 @@ class DayText:
 
 @dataclass(frozen=True)
 class Countdown:
-    """A header text with the days left until *target*, shown from *start* on."""
+    """A header text with the days left until *target*.
 
-    start: str = ""
-    target: str = ""
+    With a full-date *target* (``"YYYY-MM-DD"``) it is shown once, from *start* on. With a
+    yearly one (``"MM-DD"``) it is shown every year on the *days_before* days before it.
+    """
+
+    start: str = ""  # full-date target only
+    target: str = ""  # "YYYY-MM-DD", or "MM-DD" for every year
     text: str = ""  # must contain {days}
     text_one: str = ""  # for the last day; "" = use text
     icon: str = "star"
+    days_before: int | None = None  # yearly target only: show it this many days (1..60)
 
 
 @dataclass(frozen=True)
@@ -531,21 +536,42 @@ def _validate_years(key: str, day: PersonalDay) -> None:
         raise ConfigError(f"{key}: from_year must not be after until_year")
 
 
+MAX_DAYS_BEFORE = 60
+
+
 def _validate_countdown(key: str, countdown: Countdown, name: str) -> None:
-    dates = []
-    for field_name in ("start", "target"):
-        value = getattr(countdown, field_name)
+    try:
+        target_year, month, day = parse_day(countdown.target)
+    except ValueError:
+        raise ConfigError(
+            f"{key}.target: {countdown.target!r} is not a date; {_DAY_HINT}"
+        ) from None
+    if target_year is None:  # yearly: days_before, no start
+        if countdown.start:
+            raise ConfigError(f'{key}.start: not allowed with a yearly target ("MM-DD")')
+        before = countdown.days_before
+        if before is None or not 1 <= before <= MAX_DAYS_BEFORE:
+            raise ConfigError(
+                f"{key}.days_before: a yearly target needs a whole number from 1 "
+                f"to {MAX_DAYS_BEFORE}, got {before!r}"
+            )
+    else:
+        if countdown.days_before is not None:
+            raise ConfigError(
+                f'{key}.days_before: only applies to a yearly target ("MM-DD"); '
+                f'a full-date target uses "start"'
+            )
         try:
-            year, month, day = parse_day(value)
-            if year is None:
-                raise ValueError(value)
-            dates.append(datetime.date(year, month, day))
+            start_year, start_month, start_day = parse_day(countdown.start)
+            if start_year is None:
+                raise ValueError(countdown.start)
+            start = datetime.date(start_year, start_month, start_day)
         except ValueError:
             raise ConfigError(
-                f'{key}.{field_name}: {value!r} is not a full date; use "YYYY-MM-DD"'
+                f'{key}.start: {countdown.start!r} is not a full date; use "YYYY-MM-DD"'
             ) from None
-    if dates[0] >= dates[1]:
-        raise ConfigError(f"{key}: start must be before target")
+        if start >= datetime.date(target_year, month, day):
+            raise ConfigError(f"{key}: start must be before target")
     if "days" not in _placeholders_or_none(countdown.text):
         raise ConfigError(f"{key}.text: must contain {{days}}, the number of days left")
     _check_text(f"{key}.text", countdown.text, {"days", "name"}, name)
