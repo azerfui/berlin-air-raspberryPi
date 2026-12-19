@@ -144,12 +144,20 @@ def test_once_fails_when_no_source_answers(tmp_path, monkeypatch):
     assert not saved.exists()
 
 
-def test_waveshare_backend_not_available_yet(tmp_path, monkeypatch, capsys):
+def test_waveshare_backend_without_the_libraries_stops_with_a_hint(tmp_path, monkeypatch, capsys):
+    import zurich_air.display as display
+
+    def no_spidev():
+        raise ModuleNotFoundError("No module named 'spidev'")
+
     monkeypatch.setattr(cli, "build_provider", lambda config: FakeProvider())
+    monkeypatch.setattr(display, "SpiGpioBus", no_spidev)
+    monkeypatch.setattr(display.panel_lock, "default_lock_path", lambda: tmp_path / "panel.lock")
     config = tmp_path / "config.toml"
     config.write_text('[display]\nbackend = "waveshare"\n')
     assert main(["once", "--config", str(config)]) == 2
-    assert "not implemented until the panel arrives" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "cannot open the panel" in err and "zurich-air doctor" in err
     assert main(["run", "--config", str(config)]) == 2
 
 

@@ -560,3 +560,27 @@ def test_manual_upcoming_defaults_true_and_must_be_a_bool(tmp_path):
     path.write_text('[manual]\nupcoming = "no"\n')
     with pytest.raises(ConfigError, match="upcoming"):
         load_config(path)
+
+
+@pytest.mark.parametrize(
+    "toml",
+    [
+        '[display]\nbackend = "waveshare"\nrotation = 90\n',
+        '[display]\nbackend = "waveshare"\nrotation = 270\n',
+        '[display]\nbackend = "waveshare"\nwidth = 300\nheight = 400\n',
+        "[display]\nfull_refresh_every = 0\n",
+        '[display]\nfull_refresh_every = "20"\n',
+    ],
+)
+def test_panel_settings_that_cannot_work_are_rejected(tmp_path, toml):
+    path = tmp_path / "config.toml"
+    path.write_text(toml)
+    with pytest.raises(ConfigError, match="display\\."):
+        load_config(path)
+
+
+def test_full_refresh_every_defaults_to_20_and_quarter_turns_stay_fine_for_the_mock(tmp_path):
+    assert load_config(None).display.full_refresh_every == 20
+    path = tmp_path / "config.toml"
+    path.write_text("[display]\nrotation = 90\nfull_refresh_every = 1\n")
+    assert load_config(path).display.rotation == 90

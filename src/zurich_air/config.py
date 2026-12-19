@@ -96,6 +96,7 @@ class DisplayConfig:
     width: int = 400
     height: int = 300
     rotation: int = 0  # degrees, applied by hardware backends only
+    full_refresh_every: int = 20  # e-paper: a full (flashing) refresh every N frames; 1 = always
     output_dir: str = "previews"
     altitude_units: str = "aviation"  # "aviation" (FL / ft, kt) or "metric" (m, km/h)
     title: str = ""  # header text; "" = "{location.name} · LIVE AIR TRAFFIC"
@@ -370,6 +371,11 @@ def _validate(cfg: Config) -> None:
         raise ConfigError("display.backend must be 'mock' or 'waveshare'")
     if cfg.display.rotation not in {0, 90, 180, 270}:
         raise ConfigError("display.rotation must be one of 0, 90, 180, 270")
+    full_every = cfg.display.full_refresh_every
+    if isinstance(full_every, bool) or full_every < 1:
+        raise ConfigError("display.full_refresh_every must be at least 1 (1 = always full)")
+    if cfg.display.backend == "waveshare":
+        validate_panel(cfg.display)
     if cfg.display.language not in LANGUAGES:
         raise ConfigError(f"display.language must be one of {', '.join(LANGUAGES)}")
     if cfg.display.altitude_units not in {"aviation", "metric"}:
@@ -420,6 +426,23 @@ def _validate(cfg: Config) -> None:
 
     for key, problem in fit.problems(cfg):
         raise ConfigError(f"{key}: {problem}")
+
+
+PANEL_SIZE = (400, 300)  # the Waveshare 4.2" panel, landscape
+
+
+def validate_panel(display: DisplayConfig) -> None:
+    """The e-paper panel is 400 x 300 and landscape: only 0 and 180 degrees fit."""
+    if (display.width, display.height) != PANEL_SIZE:
+        raise ConfigError(
+            f"display.width and display.height must be {PANEL_SIZE[0]} and {PANEL_SIZE[1]} "
+            f"for the waveshare backend, not {display.width} and {display.height}"
+        )
+    if display.rotation not in {0, 180}:
+        raise ConfigError(
+            "display.rotation must be 0 or 180 for the waveshare backend: the 400 x 300 "
+            "frame is landscape and a quarter turn would not fit the panel"
+        )
 
 
 def _validate_rotation(every_s: float, interval_s: float) -> None:
