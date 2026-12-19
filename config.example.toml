@@ -119,12 +119,19 @@ name = ""                   # who the screen is for; {name} in the texts below s
 calendars = []              # any of "swiss", "zurich", "seasons", "aviation"
 sechselaeuten = []          # ["2027-04-19"]: the date to use, in years the computed one is wrong
 
+# Your own words for a built-in day (ids are listed in docs/configuration.md); {name} works.
+# [days.texts]
+# christmas_day = "Merry Christmas, {name}"
+# easter_sunday = { text = "Happy Easter, {name}", icon = "egg" }
+
 # Your own days. A date is "MM-DD" every year, or "YYYY-MM-DD" once. The icon is one of
 # tree, cake, heart, rings, star, egg, swiss, candle, sun, moon, clock, plane, bell, gift, balloon.
 # [[days.personal]]
 # date = "05-17"
 # text = "Happy birthday, {name}"
 # icon = "cake"
+# from_year = 2030          # optional, yearly days only: first year shown
+# until_year = 2040         # optional: last year shown
 
 # A countdown, shown from start until the day before target; {days} is the days left.
 # [[days.countdowns]]

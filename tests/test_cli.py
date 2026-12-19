@@ -429,3 +429,18 @@ def test_preview_date_is_checked(tmp_path, capsys):
         main(["preview", "--scene", "typical", "--date", "next week", "--out", str(tmp_path)])
     assert exit_info.value.code == 2
     assert "--date" in capsys.readouterr().err
+
+
+def test_preview_date_shows_an_overridden_text(tmp_path, recorded_text):
+    config = tmp_path / "config.toml"
+    config.write_text(
+        '[personal]\nname = "Alex"\n[days]\ncalendars = ["swiss"]\n'
+        '[days.texts]\nchristmas_day = "MERRY CHRISTMAS, {name}"\n'
+        'easter_sunday = "Happy Easter, {name}"\n'
+    )
+    args = ["preview", "--scene", "typical", "--config", str(config), "--out", str(tmp_path)]
+    assert main([*args, "--date", "2026-12-25"]) == 0
+    assert "MERRY CHRISTMAS, ALEX" in [d.text for d in recorded_text]
+    recorded_text.clear()
+    assert main([*args, "--date", "2027-03-28"]) == 0
+    assert "HAPPY EASTER, ALEX" in [d.text for d in recorded_text]

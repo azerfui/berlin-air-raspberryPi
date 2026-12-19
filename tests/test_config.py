@@ -11,6 +11,7 @@ from zurich_air.config import (
     ConfigError,
     Countdown,
     DaysConfig,
+    DayText,
     LocationConfig,
     ManualConfig,
     PersonalConfig,
@@ -402,3 +403,68 @@ def test_example_config_shows_every_new_setting():
         "[manual]",
     ):
         assert snippet in text, snippet
+
+
+@pytest.mark.parametrize(
+    ("toml", "key"),
+    [
+        ('[days.texts]\nchristmas_dya = "X"\n', "days.texts.christmas_dya: unknown special day"),
+        ('[days.texts]\nchristmas_day = ""\n', "days.texts.christmas_day"),
+        (
+            '[days.texts]\nchristmas_day = { text = "X", icon = "unicorn" }\n',
+            "days.texts.christmas_day.icon",
+        ),
+        ('[days.texts]\nchristmas_day = "X {name}"\n', "days.texts.christmas_day"),  # no name
+        ('[days.texts]\nchristmas_day = "' + "W" * 30 + '"\n', "days.texts.christmas_day"),
+        ("[days.texts]\nchristmas_day = 5\n", "days.texts.christmas_day"),
+        (
+            '[days.texts]\nchristmas_day = { text = "X", colour = "red" }\n',
+            "days.texts.christmas_day.colour",
+        ),
+        (
+            '[[days.personal]]\ndate = "2030-09-12"\ntext = "X"\nfrom_year = 2030\n',
+            "days.personal[1]",
+        ),
+        (
+            '[[days.personal]]\ndate = "2030-09-12"\ntext = "X"\nuntil_year = 2031\n',
+            "days.personal[1]",
+        ),
+        (
+            '[[days.personal]]\ndate = "09-12"\ntext = "X"\nfrom_year = 2031\nuntil_year = 2030\n',
+            "days.personal[1]",
+        ),
+        ('[[days.personal]]\ndate = "09-12"\ntext = "X"\nfrom_year = "soon"\n', "from_year"),
+        ('[[days.personal]]\ndate = "09-12"\ntext = "X"\nfrom_year = 2030.5\n', "from_year"),
+    ],
+)
+def test_invalid_day_texts_and_year_ranges_name_the_key(tmp_path, toml, key):
+    path = tmp_path / "config.toml"
+    path.write_text(toml)
+    with pytest.raises(ConfigError, match=re.escape(key)):
+        load_config(path)
+
+
+def test_day_texts_and_year_ranges_load(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(
+        '[personal]\nname = "Alex"\n[days.texts]\nchristmas_day = "MERRY CHRISTMAS, {name}"\n'
+        'easter_sunday = { text = "Happy Easter", icon = "egg" }\n'
+        '[[days.personal]]\ndate = "09-12"\ntext = "X"\nfrom_year = 2030\nuntil_year = 2040\n'
+    )
+    days = load_config(path).days
+    assert days.texts == {
+        "christmas_day": DayText("MERRY CHRISTMAS, {name}"),
+        "easter_sunday": DayText("Happy Easter", "egg"),
+    }
+    assert (days.personal[0].from_year, days.personal[0].until_year) == (2030, 2040)
+
+
+def test_example_config_mentions_texts_and_year_range():
+    text = (ROOT / "config.example.toml").read_text()
+    assert "# [days.texts]" in text and "# from_year" in text
+
+
+def test_docs_list_every_special_day_id():
+    text = (ROOT / "docs" / "configuration.md").read_text()
+    for special_id in config.SPECIAL_DAY_IDS:
+        assert f"`{special_id}`" in text, special_id

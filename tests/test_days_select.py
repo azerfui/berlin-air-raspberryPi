@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from zurich_air.config import Config, Countdown, DaysConfig, PersonalConfig, PersonalDay
+from zurich_air.config import Config, Countdown, DaysConfig, DayText, PersonalConfig, PersonalDay
 from zurich_air.data import synthetic
 from zurich_air.days import Greeting
 from zurich_air.days.select import greeting, greetings_on
@@ -86,3 +86,34 @@ def test_ordinary_days_have_no_greeting():
 def test_every_scene_gets_the_greeting():
     scene = build_scene(None, None, CFG, synthetic.TIMESTAMP)
     assert scene.greeting == Greeting("HAPPY CHRISTMAS EVE", "tree")
+
+
+def yearly(**years):
+    return Config(
+        days=DaysConfig(personal=(PersonalDay("09-12", "Anniversary", "rings", **years),))
+    )
+
+
+@pytest.mark.parametrize(
+    ("year", "shown"),
+    [(2029, False), (2030, True), (2035, True), (2040, True), (2041, False)],
+)
+def test_year_range_is_inclusive(year, shown):
+    found = greetings_on(date(year, 9, 12), yearly(from_year=2030, until_year=2040))
+    assert (found == [Greeting("ANNIVERSARY", "rings")]) is shown
+
+
+def test_open_ended_year_ranges():
+    assert greetings_on(date(2100, 9, 12), yearly(from_year=2030))
+    assert not greetings_on(date(2029, 9, 12), yearly(from_year=2030))
+    assert greetings_on(date(2020, 9, 12), yearly(until_year=2030))
+    assert not greetings_on(date(2031, 9, 12), yearly(until_year=2030))
+    assert greetings_on(date(1999, 9, 12), yearly())
+
+
+def test_overridden_calendar_day_is_selected_with_the_name():
+    config = Config(
+        personal=PersonalConfig("Alex"),
+        days=DaysConfig(calendars=("swiss",), texts={"christmas_day": DayText("Merry {name}")}),
+    )
+    assert greetings_on(date(2026, 12, 25), config) == [Greeting("MERRY ALEX", "tree")]

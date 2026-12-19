@@ -2,7 +2,16 @@ from datetime import date
 
 import pytest
 
-from zurich_air.config import LANGUAGES, Config, DaysConfig, DisplayConfig, LocationConfig
+from zurich_air.config import (
+    LANGUAGES,
+    SPECIAL_DAY_IDS,
+    Config,
+    DaysConfig,
+    DayText,
+    DisplayConfig,
+    LocationConfig,
+    PersonalConfig,
+)
 from zurich_air.days import Greeting, calendars
 from zurich_air.days.calendars import calendar_days
 from zurich_air.rendering import fit
@@ -127,3 +136,56 @@ def test_source2_and_note_are_accepted(tmp_path, monkeypatch, caplog):
     )
     assert len(calendar_days("aviation", 2026, Config())) == 1
     assert not caplog.records
+
+
+def test_ids_are_unique_and_cover_every_builtin_day():
+    seen = []
+    for south in (False, True):
+        location = LocationConfig(latitude=-33.87, timezone="Australia/Sydney") if south else None
+        config = Config(location=location) if location else Config()
+        for name in ("swiss", "zurich", "seasons"):
+            for year in (2026, 2027):
+                ids = [i for _, i, _ in calendars.calendar_entries(name, year, config)]
+                assert len(ids) == len(set(ids))
+                seen += ids
+    assert set(seen) == set(SPECIAL_DAY_IDS)
+    assert len(SPECIAL_DAY_IDS) == len(set(SPECIAL_DAY_IDS))
+    assert all(i is None for _, i, _ in calendars.calendar_entries("aviation", 2026, Config()))
+
+
+def overridden(**texts):
+    return Config(
+        personal=PersonalConfig("Alex"),
+        days=DaysConfig(
+            texts={k: DayText(*v) if isinstance(v, tuple) else DayText(v) for k, v in texts.items()}
+        ),
+    )
+
+
+def test_override_replaces_text_and_keeps_icon_for_a_fixed_day():
+    config = overridden(christmas_day="Merry Christmas, {name}")
+    for language in LANGUAGES:
+        config = Config(
+            personal=config.personal,
+            days=config.days,
+            display=DisplayConfig(language=language),
+        )
+        entries = dict(calendar_days("swiss", 2026, config))
+        assert entries[date(2026, 12, 25)] == Greeting("MERRY CHRISTMAS, ALEX", "tree")
+        assert entries[date(2026, 12, 24)].text != "MERRY CHRISTMAS, ALEX"  # others untouched
+
+
+def test_override_follows_a_movable_feast_and_can_change_the_icon():
+    config = overridden(easter_sunday=("Happy Easter, {name}", "gift"))
+    entries = dict(calendar_days("swiss", 2027, config))
+    assert entries[date(2027, 3, 28)] == Greeting("HAPPY EASTER, ALEX", "gift")
+    assert entries[date(2027, 3, 29)] == Greeting("HAPPY EASTER MONDAY", "egg")
+
+
+def test_override_for_a_solstice_applies_in_either_hemisphere():
+    config = Config(
+        location=LocationConfig(latitude=-33.87, timezone="Australia/Sydney"),
+        days=DaysConfig(texts={"june_solstice": DayText("Midwinter")}),
+    )
+    texts = [g.text for _, g in calendar_days("seasons", 2026, config)]
+    assert "MIDWINTER" in texts

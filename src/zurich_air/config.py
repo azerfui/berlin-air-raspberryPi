@@ -42,6 +42,14 @@ ICON_NAMES: tuple[str, ...] = (
     "sun", "moon", "clock", "plane", "bell", "gift", "balloon",
 )  # fmt: skip
 
+# The built-in special days that ``[days.texts]`` can replace (aviation anniversaries cannot).
+SPECIAL_DAY_IDS: tuple[str, ...] = (
+    "christmas_eve", "christmas_day", "st_stephens_day", "new_years_eve", "new_years_day",
+    "swiss_national_day", "easter_sunday", "easter_monday", "fathers_day",
+    "samichlaus", "sechselaeuten", "advent_1", "advent_2", "advent_3", "advent_4",
+    "summer_time_begins", "summer_time_ends", "june_solstice", "december_solstice",
+)  # fmt: skip
+
 # An ICAO location indicator such as "LSZH" (in any case).
 ICAO_CODE = re.compile(r"[A-Za-z0-9]{4}")
 MIN_WEATHER_INTERVAL_S = 60.0  # METARs are issued every 30 minutes: no need to ask more often
@@ -180,6 +188,16 @@ class PersonalDay:
     date: str = ""
     text: str = ""
     icon: str = "star"
+    from_year: int | None = None  # yearly days only: first year shown
+    until_year: int | None = None  # yearly days only: last year shown (inclusive)
+
+
+@dataclass(frozen=True)
+class DayText:
+    """A replacement for a built-in special day's text, and optionally its icon."""
+
+    text: str = ""
+    icon: str = ""  # "" = keep the built-in icon
 
 
 @dataclass(frozen=True)
@@ -199,6 +217,7 @@ class DaysConfig:
     sechselaeuten: tuple[str, ...] = ()  # "YYYY-MM-DD" overrides of the computed date
     personal: tuple[PersonalDay, ...] = ()
     countdowns: tuple[Countdown, ...] = ()
+    texts: dict[str, DayText] = field(default_factory=dict)  # by SPECIAL_DAY_IDS
 
 
 @dataclass(frozen=True)
@@ -290,6 +309,15 @@ def _unwrap_optional(hint: Any) -> Any:
 
 def _coerce(value: Any, hint: Any, key: str) -> Any:
     origin = typing.get_origin(hint)
+    if origin is dict:  # [days.texts]: id = "text" or id = { text = "…", icon = "…" }
+        if not isinstance(value, dict):
+            raise ConfigError(f"{key} must be a table")
+        found = {}
+        for item, entry in value.items():
+            if isinstance(entry, str):
+                entry = {"text": entry}
+            found[item] = _build(DayText, entry, f"{key}.{item}.")
+        return found
     if origin is tuple:
         if not isinstance(value, list):
             raise ConfigError(f"{key} must be an array")
@@ -468,8 +496,36 @@ def _validate_days(cfg: Config) -> None:
             raise ConfigError(f"{key}.text: must not be empty")
         _check_text(f"{key}.text", day.text, {"name"}, name)
         _validate_icon(f"{key}.icon", day.icon)
+        _validate_years(key, day)
+    for special_id, override in days.texts.items():
+        key = f"days.texts.{special_id}"
+        if special_id not in SPECIAL_DAY_IDS:
+            raise ConfigError(
+                f"{key}: unknown special day; known ids: {', '.join(SPECIAL_DAY_IDS)}"
+            )
+        if not override.text.strip():
+            raise ConfigError(f"{key}: the text must not be empty")
+        _check_text(key, override.text, {"name"}, name)
+        if override.icon:
+            _validate_icon(f"{key}.icon", override.icon)
     for i, countdown in enumerate(days.countdowns, 1):
         _validate_countdown(f"days.countdowns[{i}]", countdown, name)
+
+
+def _validate_years(key: str, day: PersonalDay) -> None:
+    """``from_year`` and ``until_year``: whole years, in order, on a yearly day only."""
+    first, last = day.from_year, day.until_year
+    if first is None and last is None:
+        return
+    if parse_day(day.date)[0] is not None:
+        raise ConfigError(
+            f'{key}: from_year and until_year only apply to a yearly day (use "MM-DD")'
+        )
+    for field_name, value in (("from_year", first), ("until_year", last)):
+        if value is not None and not 1 <= value <= 9999:
+            raise ConfigError(f"{key}.{field_name}: {value} is not a year")
+    if first is not None and last is not None and first > last:
+        raise ConfigError(f"{key}: from_year must not be after until_year")
 
 
 def _validate_countdown(key: str, countdown: Countdown, name: str) -> None:

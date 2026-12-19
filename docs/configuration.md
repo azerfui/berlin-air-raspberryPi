@@ -13,7 +13,7 @@ short comment; the test suite checks that it matches the built-in defaults in
   [`[aircraft]`](#aircraft) · [`[ranking]`](#ranking) ·
   [`[ranking.weights]`](#rankingweights) · [`[provider]`](#provider) ·
   [`[weather]`](#weather) · [`[routes]`](#routes) · [`[personal]`](#personal) ·
-  [`[days]`](#days) · [`[[days.personal]]`](#dayspersonal) · [`[[days.countdowns]]`](#dayscountdowns) · [`[welcome]`](#welcome) ·
+  [`[days]`](#days) · [`[days.texts]`](#daystexts) · [`[[days.personal]]`](#dayspersonal) · [`[[days.countdowns]]`](#dayscountdowns) · [`[welcome]`](#welcome) ·
   [`[manual]`](#manual)
 - [The adsb.lol API key](#the-adsblol-api-key)
 - [Recipes](#recipes)
@@ -272,6 +272,43 @@ and icon. The `seasons` clock changes follow `location.timezone`, so a zone with
 daylight saving time has none. Aviation anniversaries stay English in both languages. When
 several things fall on the same day, the header shows them in turn.
 
+### `[days.texts]`
+
+Your own words for a built-in special day, in every language. Each key is the id of a day
+from the list below; the value is the new text, or a table with `text` and an `icon`
+(without `icon` the built-in picture stays). The text may use `{name}`, is shown upper
+case and must fit beside the clock together with its icon. It only matters on a day whose
+calendar is enabled in `calendars`. Movable days such as Easter follow their computed date
+as usual.
+
+```toml
+[days.texts]
+christmas_day = "Merry Christmas, {name}"
+easter_sunday = { text = "Happy Easter, {name}", icon = "egg" }
+```
+
+| Day | Id |
+| --- | --- |
+| 24 December | `christmas_eve` |
+| 25 December | `christmas_day` |
+| 26 December | `st_stephens_day` |
+| 31 December | `new_years_eve` |
+| 1 January | `new_years_day` |
+| Easter Sunday | `easter_sunday` |
+| Easter Monday | `easter_monday` |
+| First Sunday of June | `fathers_day` |
+| 1 August | `swiss_national_day` |
+| Sechseläuten | `sechselaeuten` |
+| 6 December | `samichlaus` |
+| The four Sundays of Advent | `advent_1`, `advent_2`, `advent_3`, `advent_4` |
+| Clocks go forward | `summer_time_begins` |
+| Clocks go back | `summer_time_ends` |
+| June solstice | `june_solstice` |
+| December solstice | `december_solstice` |
+
+The aviation anniversaries have no id and cannot be replaced. Errors name the key:
+`days.texts.christmas_dya: unknown special day; known ids: …`.
+
 ### `[[days.personal]]`
 
 Your own days, one table per day.
@@ -281,6 +318,8 @@ Your own days, one table per day.
 | `date` | required | `"MM-DD"` for every year (`"02-29"` is shown on 28 February in other years), or `"YYYY-MM-DD"` for one day only. Unquoted TOML dates are accepted. |
 | `text` | required | The header text, shown upper case. May use `{name}`. Must fit beside the clock together with its icon. |
 | `icon` | `"star"` | The picture beside it: `tree`, `cake`, `heart`, `rings`, `star`, `egg`, `swiss`, `candle`, `sun`, `moon`, `clock`, `plane`, `bell`, `gift` or `balloon`. |
+| `from_year` | none | Yearly days only: the first year the day is shown, for example an anniversary that starts in 2030. |
+| `until_year` | none | Yearly days only: the last year it is shown (inclusive). Not before `from_year`. Either key on a `"YYYY-MM-DD"` day is an error. |
 
 Errors name the entry, counted from 1: `days.personal[1].date: missing; use "MM-DD" or "YYYY-MM-DD"`.
 
@@ -422,10 +461,19 @@ name = "Alex"
 [days]
 calendars = ["swiss", "seasons"]
 
+[days.texts]
+christmas_day = "Merry Christmas, {name}"
+
 [[days.personal]]
 date = "05-17"
 text = "Happy birthday, {name}"
 icon = "cake"
+
+[[days.personal]]
+date = "09-12"
+text = "Happy anniversary, {name}"
+icon = "rings"
+from_year = 2030
 
 [[days.countdowns]]
 start = "2026-12-01"

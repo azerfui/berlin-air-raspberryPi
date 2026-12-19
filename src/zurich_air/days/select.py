@@ -19,6 +19,10 @@ def greetings_on(day: date, config: Config) -> list[Greeting]:
     for entry in config.days.personal:
         year, month, dom = parse_day(entry.date)
         if year is None:
+            if entry.from_year is not None and day.year < entry.from_year:
+                continue
+            if entry.until_year is not None and day.year > entry.until_year:
+                continue
             if dates.yearly(day.year, month, dom) != day:
                 continue
         elif date(year, month, dom) != day:

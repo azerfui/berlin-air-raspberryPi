@@ -20,20 +20,31 @@ ANNIVERSARY_FILE: Traversable = resources.files("zurich_air") / "assets" / "days
 
 # (en, de): fixed upper-case texts, German with Swiss spelling (no "ß").
 _Text = tuple[str, str]
-_FIXED: dict[str, list[tuple[tuple[int, int], str, _Text]]] = {
+# Every entry has a stable id (see config.SPECIAL_DAY_IDS) that ``[days.texts]`` refers to.
+_FIXED: dict[str, list[tuple[str, tuple[int, int], str, _Text]]] = {
     "swiss": [
-        ((12, 24), "tree", ("HAPPY CHRISTMAS EVE", "SCHÖNEN HEILIGABEND")),
-        ((12, 25), "tree", ("MERRY CHRISTMAS", "FROHE WEIHNACHTEN")),
-        ((12, 26), "tree", ("HAPPY ST STEPHEN'S DAY", "SCHÖNEN STEPHANSTAG")),
-        ((12, 31), "bell", ("HAPPY NEW YEAR'S EVE", "GUTEN RUTSCH INS NEUE JAHR")),
-        ((1, 1), "star", ("HAPPY NEW YEAR", "GUTES NEUES JAHR")),
-        ((8, 1), "swiss", ("HAPPY SWISS NATIONAL DAY", "ALLES GUTE ZUM NATIONALFEIERTAG")),
+        ("christmas_eve", (12, 24), "tree", ("HAPPY CHRISTMAS EVE", "SCHÖNEN HEILIGABEND")),
+        ("christmas_day", (12, 25), "tree", ("MERRY CHRISTMAS", "FROHE WEIHNACHTEN")),
+        ("st_stephens_day", (12, 26), "tree", ("HAPPY ST STEPHEN'S DAY", "SCHÖNEN STEPHANSTAG")),
+        (
+            "new_years_eve",
+            (12, 31),
+            "bell",
+            ("HAPPY NEW YEAR'S EVE", "GUTEN RUTSCH INS NEUE JAHR"),
+        ),
+        ("new_years_day", (1, 1), "star", ("HAPPY NEW YEAR", "GUTES NEUES JAHR")),
+        (
+            "swiss_national_day",
+            (8, 1),
+            "swiss",
+            ("HAPPY SWISS NATIONAL DAY", "ALLES GUTE ZUM NATIONALFEIERTAG"),
+        ),
     ],
-    "zurich": [((12, 6), "star", ("HAPPY ST NICHOLAS DAY", "SCHÖNEN SAMICHLAUSTAG"))],
+    "zurich": [("samichlaus", (12, 6), "star", ("HAPPY ST NICHOLAS DAY", "SCHÖNEN SAMICHLAUSTAG"))],
 }
-_EASTER: list[tuple[int, str, _Text]] = [
-    (0, "egg", ("HAPPY EASTER", "FROHE OSTERN")),
-    (1, "egg", ("HAPPY EASTER MONDAY", "SCHÖNEN OSTERMONTAG")),
+_EASTER: list[tuple[str, int, str, _Text]] = [
+    ("easter_sunday", 0, "egg", ("HAPPY EASTER", "FROHE OSTERN")),
+    ("easter_monday", 1, "egg", ("HAPPY EASTER MONDAY", "SCHÖNEN OSTERMONTAG")),
 ]
 _FATHERS_DAY: _Text = ("HAPPY FATHER'S DAY", "ALLES GUTE ZUM VATERTAG")
 _SECHSELAEUTEN: _Text = ("HAPPY SECHSELÄUTEN", "SCHÖNES SECHSELÄUTEN")
@@ -91,39 +102,65 @@ def _load(path: Traversable | Path) -> tuple[Anniversary, ...]:
     return tuple(found)
 
 
-def calendar_days(name: str, year: int, config: Config) -> list[tuple[date, Greeting]]:
-    """The days of calendar *name* in *year* with their greetings, in date order."""
-    lang = 0 if config.display.language == "en" else 1
-    days: list[tuple[date, Greeting]] = []
+def calendar_entries(
+    name: str, year: int, config: Config
+) -> list[tuple[date, str | None, Greeting]]:
+    """The days of calendar *name* in *year* as ``(date, id, built-in greeting)``, by date.
 
-    def add(day: date, icon: str, texts: _Text) -> None:
-        days.append((day, Greeting(texts[lang], icon)))
+    The id is None for the aviation anniversaries, which cannot be overridden.
+    """
+    lang = 0 if config.display.language == "en" else 1
+    days: list[tuple[date, str | None, Greeting]] = []
+
+    def add(day: date, special_id: str, icon: str, texts: _Text) -> None:
+        days.append((day, special_id, Greeting(texts[lang], icon)))
 
     if name in _FIXED:
-        for (month, day), icon, texts in _FIXED[name]:
-            add(date(year, month, day), icon, texts)
+        for special_id, (month, day), icon, texts in _FIXED[name]:
+            add(date(year, month, day), special_id, icon, texts)
     if name == "swiss":
         easter = dates.easter(year)
-        for offset, icon, texts in _EASTER:
-            add(easter + timedelta(days=offset), icon, texts)
-        add(dates.nth_weekday(year, 6, dates.SUNDAY, 1), "heart", _FATHERS_DAY)
+        for special_id, offset, icon, texts in _EASTER:
+            add(easter + timedelta(days=offset), special_id, icon, texts)
+        add(dates.nth_weekday(year, 6, dates.SUNDAY, 1), "fathers_day", "heart", _FATHERS_DAY)
     elif name == "zurich":
-        add(dates.sechselaeuten(year, config.days.sechselaeuten), "bell", _SECHSELAEUTEN)
-        for sunday, texts in zip(dates.advent_sundays(year), _ADVENT, strict=True):
-            add(sunday, "candle", texts)
+        sechselaeuten = dates.sechselaeuten(year, config.days.sechselaeuten)
+        add(sechselaeuten, "sechselaeuten", "bell", _SECHSELAEUTEN)
+        for number, (sunday, texts) in enumerate(
+            zip(dates.advent_sundays(year), _ADVENT, strict=True), 1
+        ):
+            add(sunday, f"advent_{number}", "candle", texts)
     elif name == "seasons":
         for day, forward in dates.clock_changes(year, config.location.timezone):
-            add(day, "clock", _CLOCK_FORWARD if forward else _CLOCK_BACK)
+            if forward:
+                add(day, "summer_time_begins", "clock", _CLOCK_FORWARD)
+            else:
+                add(day, "summer_time_ends", "clock", _CLOCK_BACK)
         june, december = dates.solstices(year, config.location.timezone)
         if config.location.latitude < 0:  # the longest day is in December
-            add(june, "moon", _SHORTEST)
-            add(december, "sun", _LONGEST)
+            add(june, "june_solstice", "moon", _SHORTEST)
+            add(december, "december_solstice", "sun", _LONGEST)
         else:
-            add(june, "sun", _LONGEST)
-            add(december, "moon", _SHORTEST)
+            add(june, "june_solstice", "sun", _LONGEST)
+            add(december, "december_solstice", "moon", _SHORTEST)
     elif name == "aviation":
         for a in load_anniversaries(ANNIVERSARY_FILE):
             if year >= a.year:
                 text = a.text.format(years=year - a.year)
-                days.append((dates.yearly(year, a.month, a.day), Greeting(text, a.icon)))
+                days.append((dates.yearly(year, a.month, a.day), None, Greeting(text, a.icon)))
     return sorted(days, key=lambda entry: entry[0])
+
+
+def calendar_days(name: str, year: int, config: Config) -> list[tuple[date, Greeting]]:
+    """The days of calendar *name* in *year* with their greetings, in date order.
+
+    A ``[days.texts]`` entry replaces the built-in text (and, if it sets one, the icon).
+    """
+    found = []
+    for day, special_id, greeting in calendar_entries(name, year, config):
+        override = config.days.texts.get(special_id) if special_id else None
+        if override is not None:
+            text = override.text.format(name=config.personal.name).upper()
+            greeting = Greeting(text, override.icon or greeting.icon)
+        found.append((day, greeting))
+    return found

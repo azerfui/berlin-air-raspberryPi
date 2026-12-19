@@ -82,6 +82,9 @@ def header_texts(config: Config) -> list[tuple[str, str, bool]]:
     ]
     for i, day in enumerate(config.days.personal, 1):
         texts.append((f"days.personal[{i}].text", day.text.format(name=name).upper(), True))
+    for special_id, override in config.days.texts.items():
+        text = override.text.format(name=name).upper()
+        texts.append((f"days.texts.{special_id}", text, True))
     for i, countdown in enumerate(config.days.countdowns, 1):
         longest = (date.fromisoformat(countdown.target) - date.fromisoformat(countdown.start)).days
         key = f"days.countdowns[{i}]"
