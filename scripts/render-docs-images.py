@@ -408,6 +408,95 @@ def _number_position(
     return (x1, target) if vertical else (target, y1)
 
 
+@dataclass(frozen=True)
+class CalloutStyle:
+    """How callouts are drawn, in canvas pixels; the defaults are the anatomy picture's."""
+
+    radius: float = CALLOUT_RADIUS  # of the circle around a number
+    text: float = CALLOUT_TEXT  # size of the number
+    nudge: float = 0.5  # px the number sits below the circle's centre, to look centred
+    dot: float = DOT_RADIUS
+    halo: float = HALO
+    line: float = 1  # width of leaders and brackets
+    ring: float = 1.3  # width of the circle
+    tick: float = 2.5  # length of a bracket's ends, in screen pixels
+    ink: Color = INK
+    paper: Color = PAPER  # the halo, cleared on the screen around leaders and dots
+    page: Color = PAGE  # inside the circles
+
+
+def canvas_point(p: Point, scale: int, margin: Box) -> Point:
+    """The centre of screen pixel *p* on a canvas with the screen *scale* times enlarged
+    inside *margin*."""
+    return margin[0] + scale * (p[0] + 0.5), margin[1] + scale * (p[1] + 0.5)
+
+
+def draw_callouts(
+    canvas: Image.Image,
+    callouts: Sequence[Callout],
+    scale: int,
+    margin: Box,
+    style: CalloutStyle | None = None,
+) -> None:
+    """Draw *callouts* onto *canvas* (RGB), whose screen, *scale* times enlarged, fills
+    everything inside *margin* (left, top, right, bottom), in *style* (the anatomy's if
+    None)."""
+    style = style or CalloutStyle()
+    s = scale
+    size = canvas.size
+    screen_box = (margin[0], margin[1], size[0] - margin[2] - 1, size[1] - margin[3] - 1)
+    halo, ink = Overlay(size), Overlay(size)
+    for callout in callouts:
+        points = [canvas_point(p, s, margin) for p in callout.path]
+        number = _number_position(points, callout.side, size, margin)
+        dx, dy = number[0] - points[-1][0], number[1] - points[-1][1]
+        k = style.radius / math.hypot(dx, dy)
+        leader = [*points, (number[0] - dx * k, number[1] - dy * k)]
+        if callout.bracket is None:
+            halo.circle(points[0], style.dot + style.halo, style.paper)
+            ink.circle(points[0], style.dot, style.ink)
+        else:
+            x, tick = points[0][0], style.tick * s
+            top, bottom = (canvas_point((0, row), s, margin)[1] - s / 2 for row in callout.bracket)
+            bottom += s
+            corners = [(x - tick, top), (x, top), (x, bottom), (x - tick, bottom)]
+            ink.line(corners, style.ink, style.line)
+        halo.line(leader, style.paper, style.line + 2 * style.halo)
+        ink.line(leader, style.ink, style.line)
+        ink.circle(number, style.radius, style.page, style.ink, style.ring)
+        ink.text((number[0], number[1] + style.nudge), str(callout.number), style.text, style.ink)
+    halo.paste_onto(canvas, clip=screen_box)
+    ink.paste_onto(canvas)
+
+
+def callout_problems(
+    callouts: Sequence[Callout],
+    scale: int,
+    size: tuple[int, int],
+    margin: Box,
+    radius: float,
+    clearance: float = 8,
+) -> list[str]:
+    """What is wrong with where the numbers of *callouts* go, on a canvas of *size* with
+    the screen inside *margin*: a number on the screen, cut off at the edge, or closer than
+    *clearance* to another. Empty when nothing is."""
+    ml, mt, mr, mb = margin
+    found = []
+    numbers = []
+    for callout in callouts:
+        points = [canvas_point(p, scale, margin) for p in callout.path]
+        x, y = _number_position(points, callout.side, size, margin)
+        if ml - radius < x < size[0] - mr + radius and mt - radius < y < size[1] - mb + radius:
+            found.append(f"callout {callout.number} covers the screen")
+        if not (radius <= x <= size[0] - radius and radius <= y <= size[1] - radius):
+            found.append(f"callout {callout.number} is cut off")
+        numbers.append((callout.number, x, y))
+    for (n1, x1, y1), (n2, x2, y2) in itertools.combinations(numbers, 2):
+        if math.hypot(x2 - x1, y2 - y1) <= 2 * radius + clearance:
+            found.append(f"callouts {n1} and {n2} touch")
+    return found
+
+
 def render_anatomy(config: Config, out: Path) -> list[Path]:
     """The typical screen at 2x with numbered callouts, for docs/reading-the-display.md."""
     scene = typical_scene(config)
@@ -420,31 +509,7 @@ def render_anatomy(config: Config, out: Path) -> list[Path]:
     screen_box = (ml, mt, ml + screen.width - 1, mt + screen.height - 1)
     edge = (screen_box[0] - 1, screen_box[1] - 1, screen_box[2] + 1, screen_box[3] + 1)
     ImageDraw.Draw(canvas).rectangle(edge, outline=SCREEN_EDGE)
-
-    def at(p: Point) -> Point:  # centre of a screen pixel on the canvas
-        return ml + s * (p[0] + 0.5), mt + s * (p[1] + 0.5)
-
-    halo, ink = Overlay(size), Overlay(size)
-    for callout in anatomy_callouts(config, scene):
-        points = [at(p) for p in callout.path]
-        number = _number_position(points, callout.side, size, ANATOMY_MARGIN)
-        dx, dy = number[0] - points[-1][0], number[1] - points[-1][1]
-        k = CALLOUT_RADIUS / math.hypot(dx, dy)
-        leader = [*points, (number[0] - dx * k, number[1] - dy * k)]
-        if callout.bracket is None:
-            halo.circle(points[0], DOT_RADIUS + HALO, PAPER)
-            ink.circle(points[0], DOT_RADIUS, INK)
-        else:
-            x, tick = points[0][0], 2.5 * s
-            top, bottom = (at((0, row))[1] - s / 2 for row in callout.bracket)
-            bottom += s
-            ink.line([(x - tick, top), (x, top), (x, bottom), (x - tick, bottom)], INK, 1)
-        halo.line(leader, PAPER, 1 + 2 * HALO)
-        ink.line(leader, INK, 1)
-        ink.circle(number, CALLOUT_RADIUS, PAGE, INK, 1.3)
-        ink.text((number[0], number[1] + 0.5), str(callout.number), CALLOUT_TEXT, INK)
-    halo.paste_onto(canvas, clip=screen_box)
-    ink.paste_onto(canvas)
+    draw_callouts(canvas, anatomy_callouts(config, scene), s, ANATOMY_MARGIN)
 
     path = out / "anatomy.png"
     save_png(canvas, path, colors=48)

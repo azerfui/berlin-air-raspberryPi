@@ -248,7 +248,18 @@ uv run python scripts/render-docs-images.py
 The user manual is a PDF drawn the same way, from a configuration:
 
 ```sh
-uv run python scripts/render-manual.py --config config.toml [--language en|de] [--out FILE]
+uv run python scripts/render-manual.py --config config.toml [--language en|de] [--out FILE] \
+    [--from YYYY-MM-DD] [--no-route-cache]
+```
+
+Its pages are 1-bit at 300 dpi and the PDF has a fixed title and no dates, so the same
+inputs give the same bytes. `docs/manual/` holds the public copies, made from the default
+settings without the route cache; a test regenerates both and compares them byte for byte.
+After a change to the manual, the renderer or the synthetic scenes, regenerate them:
+
+```sh
+uv run python scripts/render-manual.py --no-route-cache --language en --out docs/manual/zurich-air-manual-en.pdf
+uv run python scripts/render-manual.py --no-route-cache --language de --out docs/manual/zurich-air-manual-de.pdf
 ```
 
 ## Bundled airport data

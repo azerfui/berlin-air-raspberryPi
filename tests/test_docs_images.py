@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import importlib.util
-import itertools
-import math
 import sys
 from pathlib import Path
 
@@ -101,18 +99,20 @@ def test_callout_numbers_sit_in_the_margin_apart(docs):
     s = docs.ANATOMY_SCALE
     ml, mt, mr, mb = docs.ANATOMY_MARGIN
     size = (s * config.display.width + ml + mr, s * config.display.height + mt + mb)
-    r = docs.CALLOUT_RADIUS
-    numbers = []
-    for callout in callouts:
-        points = [(ml + s * (x + 0.5), mt + s * (y + 0.5)) for x, y in callout.path]
-        x, y = docs._number_position(points, callout.side, size, docs.ANATOMY_MARGIN)
-        inside_x = ml - r < x < size[0] - mr + r
-        inside_y = mt - r < y < size[1] - mb + r
-        assert not (inside_x and inside_y), f"callout {callout.number} covers the screen"
-        assert r <= x <= size[0] - r and r <= y <= size[1] - r, callout.number
-        numbers.append((callout.number, x, y))
-    for (n1, x1, y1), (n2, x2, y2) in itertools.combinations(numbers, 2):
-        assert math.hypot(x2 - x1, y2 - y1) > 2 * r + 8, f"callouts {n1} and {n2} touch"
+    assert docs.callout_problems(callouts, s, size, docs.ANATOMY_MARGIN, docs.CALLOUT_RADIUS) == []
+
+
+def test_callout_problems_are_found(docs):
+    margin = (40, 40, 40, 40)
+    size = (2 * 100 + 80, 2 * 50 + 80)  # a 100 x 50 screen at 2x
+    first = docs.Callout(1, "left", ((50, 25),))  # its number goes to the left margin
+    beside = docs.Callout(2, "left", ((50, 27),))
+    assert docs.callout_problems([first], 2, size, margin, 10) == []
+    assert docs.callout_problems([first, beside], 2, size, margin, 10) == ["callouts 1 and 2 touch"]
+    assert docs.callout_problems([first], 2, size, margin, 30) == [
+        "callout 1 covers the screen",
+        "callout 1 is cut off",
+    ]
 
 
 def test_personal_touch_images(docs, images):

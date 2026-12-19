@@ -14,6 +14,7 @@ from zurich_air.data.routes import (
     VRS_ROUTES_URL,
     Route,
     RouteTable,
+    cached_routes,
     normalise_callsign,
     parse_routes,
 )
@@ -146,6 +147,23 @@ def test_parse_finds_columns_by_heading_and_skips_bad_rows():
 def test_parse_rejects_files_without_the_columns(text):
     with pytest.raises(ValueError, match="not a VRS routes file"):
         list(parse_routes(text))
+
+
+def test_cached_routes_reads_every_cached_file(tmp_path):
+    header = "callsign,airports\n"
+    (tmp_path / "SWR-all.csv").write_text(header + "SWR8,LSZH-KJFK\nSWR16,LSZH-VTBS-WSSS\n")
+    (tmp_path / "RYR-7.csv").write_text(header + "RYR7YR,LEMG-EDDB\nbroken line\nRYR8,X\n")
+    (tmp_path / INDEX_NAME).write_text("{}")
+    (tmp_path / "notes.txt").write_text("SWR9,KJFK-LSZH\n")
+    assert list(cached_routes(tmp_path)) == [
+        Route("RYR7YR", ("LEMG", "EDDB")),
+        Route("SWR8", ("LSZH", "KJFK")),
+        Route("SWR16", ("LSZH", "VTBS", "WSSS")),
+    ]
+
+
+def test_cached_routes_of_a_missing_cache_are_none(tmp_path):
+    assert list(cached_routes(tmp_path / "nowhere")) == []
 
 
 # -- fetching and caching -----------------------------------------------------------------

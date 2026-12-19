@@ -358,6 +358,22 @@ def _normalise(text: str) -> tuple[bytes, int]:
     return b"".join(lines), len(seen)
 
 
+def cached_routes(cache_dir: Path) -> Iterator[Route]:
+    """Every route in the files a :class:`RouteTable` has cached in *cache_dir*, file by
+    file in name order. Unreadable files and malformed lines are skipped; a missing
+    directory has none."""
+    for path in sorted(Path(cache_dir).glob("*.csv")):
+        try:
+            lines = path.read_bytes().decode("ascii").splitlines()
+        except (OSError, UnicodeDecodeError):
+            continue
+        for line in lines[1:]:  # after the header
+            callsign, _, airports = line.partition(",")
+            route = _route(callsign, airports)
+            if route is not None:
+                yield route
+
+
 def _write_atomic(path: Path, data: bytes) -> None:
     """Replace *path* in one step, so a power cut never leaves half a file behind."""
     path.parent.mkdir(parents=True, exist_ok=True)

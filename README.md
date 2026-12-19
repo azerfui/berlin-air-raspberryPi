@@ -72,6 +72,9 @@ flight. The footer gives the runways in use, the airport's weather and the data 
 the dot beside the clock is filled while fresh data arrives.
 **[Reading the display](docs/reading-the-display.md)** explains every element, the units
 and how the five are chosen, without assuming any technical knowledge.
+A printable six-page user manual for whoever lives with the display is in
+[English](docs/manual/zurich-air-manual-en.pdf) and [German](docs/manual/zurich-air-manual-de.pdf);
+`scripts/render-manual.py` makes your own from your settings.
 
 ## How it works
 
@@ -197,6 +200,7 @@ another city or airport, a different radar range and tuning the ranking.
 | Page | What it covers |
 | --- | --- |
 | [Reading the display](docs/reading-the-display.md) | Every element on the screen, the units, and how the five flights are chosen. |
+| User manual ([English](docs/manual/zurich-air-manual-en.pdf), [German](docs/manual/zurich-air-manual-de.pdf)) | Six printable A4 pages for whoever lives with the display: the screen, its symbols, airport codes, everyday use and special days. |
 | [Hardware](docs/hardware.md) | The parts, why they were chosen, power figures and other displays. |
 | [Raspberry Pi setup](docs/raspberry-pi.md) | From a blank microSD card to a running service, updates and hand-over. |
 | [Configuration](docs/configuration.md) | Every setting with its default, and recipes. |

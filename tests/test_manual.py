@@ -1,0 +1,292 @@
+"""The printable user manual: six A4 pages in both languages, and its public copies."""
+
+from __future__ import annotations
+
+import importlib.util
+import re
+import string
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from zurich_air.config import (
+    Config,
+    Countdown,
+    DaysConfig,
+    DisplayConfig,
+    ManualConfig,
+    PersonalConfig,
+    PersonalDay,
+    WelcomeConfig,
+)
+from zurich_air.data.airports import lookup
+from zurich_air.rendering import fit
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts" / "render-manual.py"
+PUBLIC = ROOT / "docs" / "manual"
+ROUTES = (
+    "callsign,airports\n"
+    "SWR8,LSZH-KJFK\n"
+    "SWR9,KJFK-LSZH\n"
+    "SWR14,LSZH-EGLL\n"
+    "EDW24,LSZH-MDPC\n"
+    "DLH5,EDDF-EGLL\n"
+)
+START = date(2026, 12, 19)
+
+
+@pytest.fixture(scope="module")
+def manual():
+    """The script as a module (its file name is not importable)."""
+    spec = importlib.util.spec_from_file_location("render_manual", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses look their module up here
+    try:
+        spec.loader.exec_module(module)
+        yield module
+    finally:
+        del sys.modules[spec.name]
+
+
+@pytest.fixture
+def routes(tmp_path):
+    (tmp_path / "SWR-all.csv").write_text(ROUTES)
+    return tmp_path
+
+
+def fields(text: str) -> set[str]:
+    return {name for _, name, _, _ in string.Formatter().parse(text) if name}
+
+
+def widest_title() -> str:
+    title = ""
+    while fit.header_width(title + "W") <= fit.header_room(400):
+        title += "W"
+    return title
+
+
+# --- airports -----------------------------------------------------------------------------
+
+
+def test_frequent_airports_through_the_home_airport(manual, routes):
+    found = manual.frequent_airports(routes, "LSZH", 10)
+    assert [a.display_code for a in found] == ["JFK", "LHR", "PUJ"]
+    assert [a.display_code for a in manual.frequent_airports(routes, "LSZH", 2)] == ["JFK", "LHR"]
+
+
+def test_without_cached_routes_the_fixed_list(manual, routes, tmp_path):
+    config = Config()
+    assert manual.frequent_airports(tmp_path / "empty", "LSZH", 60) == []
+    fixed = manual.airport_list(config, None)
+    assert manual.airport_list(config, tmp_path / "empty") == fixed
+    assert [a.display_code for a in manual.airport_list(config, routes)] == ["JFK", "LHR", "PUJ"]
+    codes = [a.icao for a in fixed]
+    assert len(codes) == len(set(codes)) == manual.AIRPORT_SLOTS
+    assert "LSZH" not in codes
+
+
+def test_every_fixed_airport_is_bundled_and_named_in_both_languages(manual):
+    for icao in manual.FIXED_DESTINATIONS:
+        assert lookup(icao) is not None, icao
+        assert icao in manual.PLACE_NAMES, icao
+    for icao, (english, german, airport) in manual.PLACE_NAMES.items():
+        assert english and german and "ß" not in german + airport, icao
+
+
+def test_airport_rows_are_sorted_by_code_in_plain_words(manual):
+    rows = manual.airport_rows([lookup("EDDM"), lookup("EGLL"), lookup("LFLL")], "de")
+    assert rows == [
+        ("LHR", "London", "Heathrow"),
+        ("LYS", "Colombier-Saugnieu", "Lyon Saint-Exupéry Airport"),  # not curated
+        ("MUC", "München", ""),
+    ]
+
+
+# --- texts --------------------------------------------------------------------------------
+
+
+def test_texts_in_both_languages(manual):
+    en, de = manual.MANUAL_TEXT["en"], manual.MANUAL_TEXT["de"]
+    assert set(en) == set(de) >= {str(n) for n in range(1, 18)}
+    for key in en:
+        assert en[key].strip() and de[key].strip(), key
+        assert fields(en[key]) == fields(de[key]), key
+    assert not any("ß" in text for text in de.values())
+
+
+# --- the screen explained -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("title", ["", "ALEX'S SKY", widest_title()])
+def test_callouts_are_numbered_and_apart(manual, title):
+    config = Config(display=DisplayConfig(title=title))
+    scene = manual.legend_scene(config)
+    callouts = manual.legend_callouts(config, scene)
+    assert [c.number for c in callouts] == list(range(1, 18))
+    figures = manual.legend_figures(config, scene)
+    assert [c for f in figures for c in f.callouts] == callouts
+    radius = manual.CALLOUTS.radius
+    for figure in figures:
+        problems = manual.docs.callout_problems(
+            figure.callouts, figure.scale, figure.size, figure.margin, radius
+        )
+        assert problems == []
+
+
+def test_the_example_shows_an_arrival_and_the_real_source(manual):
+    config = Config()
+    scene = manual.legend_scene(config)
+    swr93d = next(a for a in scene.featured if a.label == "SWR93D")
+    assert swr93d.icao not in scene.routes  # so its row says ARR
+    assert scene.phases[swr93d.icao] == "arrival"
+    assert scene.source_label == "ADSB.FI"
+
+
+def test_the_texts_match_the_example(manual):
+    """Page 3 names the A380 in the first row and explains a flight level with EDW24."""
+    scene = manual.legend_scene(Config())
+    featured = {a.label: a for a in scene.featured}
+    assert scene.featured[0].label == "UAE87" and featured["UAE87"].type_code == "A388"
+    assert featured["EDW24"].altitude_ft >= 7000 and featured["SAZ3"].track_deg is not None
+    assert scene.weather is not None and scene.weather.gust_kt  # "with gusts up to …"
+
+
+# --- special days -------------------------------------------------------------------------
+
+
+def test_the_next_twelve_months(manual):
+    config = Config(
+        personal=PersonalConfig(name="Alex"),
+        days=DaysConfig(
+            personal=(
+                PersonalDay("05-17", "HAPPY BIRTHDAY {name}", "cake"),
+                PersonalDay("2026-12-24", "WELCOME HOME", "heart"),
+                PersonalDay("2026-12-18", "YESTERDAY", "star"),
+                PersonalDay("2027-12-19", "A YEAR ON", "star"),
+                PersonalDay("02-29", "LEAP DAY", "star"),
+                PersonalDay("12-19", "TODAY", "star"),
+            ),
+            countdowns=(
+                Countdown("2027-05-01", "2027-06-12", "{days} DAYS TO THE PARTY", icon="gift"),
+                Countdown("2026-12-01", "2026-12-25", "{days} DAYS TO GO", "LAST DAY"),
+            ),
+        ),
+    )
+    coming = manual.coming_days(config, START)
+    assert [(d.first, d.last, d.text, d.icon) for d in coming] == [
+        (date(2026, 12, 19), None, "TODAY", "star"),  # personal days first, as in the header
+        (date(2026, 12, 19), date(2026, 12, 24), "6 DAYS TO GO", "star"),
+        (date(2026, 12, 24), None, "WELCOME HOME", "heart"),
+        (date(2027, 2, 28), None, "LEAP DAY", "star"),  # 2027 has no 29 February
+        (date(2027, 5, 1), date(2027, 6, 11), "42 DAYS TO THE PARTY", "gift"),
+        (date(2027, 5, 17), None, "HAPPY BIRTHDAY ALEX", "cake"),
+    ]
+    assert manual.coming_days(Config(), START) == []
+
+
+# --- pages and the PDF --------------------------------------------------------------------
+
+
+def test_six_a4_pages_in_black_and_white(manual):
+    config = Config()
+    pages = manual.render_pages(config, "en", manual.airport_list(config, None), START)
+    assert [p.size for p in pages] == [manual.PAGE_SIZE] * 6
+    assert {p.mode for p in pages} == {"1"}
+
+
+def busy_config() -> Config:
+    """Everything the pages can show at once, and more special days than fit."""
+    days = tuple(PersonalDay(f"{m:02d}-17", f"DAY {m} FOR {{name}}", "star") for m in range(1, 13))
+    countdowns = tuple(
+        Countdown(f"2027-0{m}-01", f"2027-0{m}-20", "{days} DAYS TO THE PARTY", "PARTY TOMORROW")
+        for m in range(1, 9)
+    )
+    return Config(
+        display=DisplayConfig(title=widest_title(), altitude_units="metric", language="de"),
+        personal=PersonalConfig(name="Alex"),
+        days=DaysConfig(
+            calendars=("swiss", "zurich", "seasons", "aviation"),
+            personal=days,
+            countdowns=countdowns,
+        ),
+        manual=ManualConfig(contact="Questions? Ask **SAM** <star> `any time`, by phone."),
+        welcome=WelcomeConfig(passenger="{name}", destination="WINTERTHUR"),
+    )
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.parametrize("busy", [False, True], ids=["defaults", "busy"])
+def test_nothing_runs_into_the_bottom_margin(manual, language, busy):
+    config = busy_config() if busy else Config()
+    pages = manual.render_pages(config, language, manual.airport_list(config, None), START)
+    for number, page in enumerate(pages, 1):
+        band = (0, manual.BOTTOM + 12, manual.PAGE_SIZE[0], manual.FOOTER_BASELINE - 40)
+        assert page.crop(band).getextrema() == (255, 255), f"page {number}"
+
+
+def test_personal_settings_change_the_pages(manual):
+    plain = Config()
+    personal = Config(
+        display=DisplayConfig(title="ALEX'S SKY", altitude_units="metric"),
+        personal=PersonalConfig(name="Alex"),
+        days=DaysConfig(
+            calendars=("swiss",), personal=(PersonalDay("05-17", "HAPPY BIRTHDAY {name}"),)
+        ),
+        manual=ManualConfig(contact="Questions? Ask SAM."),
+    )
+    airports = manual.airport_list(plain, None)
+    before = [p.tobytes() for p in manual.render_pages(plain, "en", airports, START)]
+    after = [p.tobytes() for p in manual.render_pages(personal, "en", airports, START)]
+    changed = [i + 1 for i, (b, a) in enumerate(zip(before, after, strict=True)) if b != a]
+    assert changed == [1, 2, 3, 5, 6]  # the airport codes stay
+
+
+def test_language_follows_the_config_unless_given(manual, tmp_path, monkeypatch):
+    seen = []
+
+    def render(config, language, airports, start):
+        seen.append((language, start))
+        return [Image.new("1", manual.PAGE_SIZE, 1)]
+
+    monkeypatch.setattr(manual, "render_pages", render)
+    config = tmp_path / "config.toml"
+    config.write_text('[display]\nlanguage = "de"\n')
+    out = str(tmp_path / "manual.pdf")
+    assert manual.main(["--config", str(config), "--out", out, "--from", "2027-01-02"]) == 0
+    assert manual.main(["--config", str(config), "--out", out, "--language", "en"]) == 0
+    assert seen == [("de", date(2027, 1, 2)), ("en", date.today())]
+
+
+@pytest.mark.parametrize("argv", [["--from", "2027-13-01"], ["--config", "no-such-file.toml"]])
+def test_bad_arguments_are_usage_errors(manual, argv, tmp_path, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        manual.main([*argv, "--out", str(tmp_path / "x.pdf")])
+    assert exit_info.value.code == 2
+    assert capsys.readouterr().err
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_public_copies_are_up_to_date(manual, tmp_path, language):
+    out = tmp_path / f"manual-{language}.pdf"
+    assert manual.main(["--language", language, "--no-route-cache", "--out", str(out)]) == 0
+    public = PUBLIC / f"zurich-air-manual-{language}.pdf"
+    assert out.read_bytes() == public.read_bytes(), (
+        f"{public.relative_to(ROOT)} is out of date: regenerate it with "
+        f"uv run python scripts/render-manual.py --no-route-cache --language {language} "
+        f"--out {public.relative_to(ROOT)}"
+    )
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_public_copies_have_six_pages_a_title_and_no_dates(language):
+    data = (PUBLIC / f"zurich-air-manual-{language}.pdf").read_bytes()
+    assert data.startswith(b"%PDF-")
+    assert len(re.findall(rb"/Type\s*/Page\b(?!s)", data)) == 6
+    assert b"/CreationDate" not in data and b"/ModDate" not in data
+    assert b"/Title" in data and b"zurich-air-manual" not in data  # not the file name
+    assert len(data) < 1_500_000

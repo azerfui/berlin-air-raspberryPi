@@ -279,15 +279,20 @@ Call signs, `ARR`, `DEP`, `LDG`, units, `QNH` and the like stay English.
 
 ## A printed manual
 
-`scripts/render-manual.py` writes an A4 user manual as a PDF for whoever lives with the
-display: the screen explained, the symbols, everyday use and the special days of the next
-twelve months.
+A six-page A4 user manual for whoever lives with the display explains the screen, its
+numbers and symbols, the airport codes seen most often, everyday use and the special days:
+[English](manual/zurich-air-manual-en.pdf), [German](manual/zurich-air-manual-de.pdf).
+These copies use the standard settings. `scripts/render-manual.py` writes one from yours,
+with your title, units, language, special days and `manual.contact` line:
 
 ```sh
 uv run python scripts/render-manual.py --config config.toml --language de --out previews/manual.pdf
 ```
 
-Without `--language` it follows `display.language`.
+Without `--language` it follows `display.language`. The special days listed are those of
+the next twelve months from today, or from `--from YYYY-MM-DD`. The airport codes are the
+ones most often on the routes in the route cache (`routes.cache_dir`), else a fixed list of
+frequent destinations from Zürich.
 
 ## Why some aircraft have no name
 

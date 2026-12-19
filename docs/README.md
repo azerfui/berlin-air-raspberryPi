@@ -8,6 +8,9 @@ Raspberry Pi Zero 2 W. These pages cover building one, running it, and changing 
 
 - [Reading the display](reading-the-display.md): every element on the screen, from the
   radar badges to `NO DATA SINCE`.
+- User manual, [English](manual/zurich-air-manual-en.pdf) and
+  [German](manual/zurich-air-manual-de.pdf): six printable A4 pages to give with the
+  display, for someone who has never seen a radar.
 - [Hardware](hardware.md): the parts and how they fit together.
 - [Raspberry Pi setup](raspberry-pi.md): from a blank microSD card to a running service,
   and handing the device over to its new home.
