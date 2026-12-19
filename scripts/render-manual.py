@@ -280,7 +280,7 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
             "arrived, the list says `{waiting}`."
         ),
         "start.welcome": (
-            "Plug it in. First a boarding pass welcomes you, for about {welcome} minutes; "
+            "Plug it in. First a boarding pass welcomes you, for about {welcome}; "
             "then the map appears. Until the first data has arrived, the list says "
             "`{waiting}`."
         ),
@@ -298,17 +298,17 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
         ),
         "rhythm.head": "Day and night",
         "rhythm": (
-            "It updates {every}. From {quiet_from} to {quiet_to} only every {quiet_every} "
-            "minutes, so at night the clock can be a little behind."
+            "It updates {every}. From {quiet_from} to {quiet_to} only every {quiet_every}, "
+            "so at night the clock can be a little behind."
         ),
         "rhythm.always": "It updates {every}, day and night.",
         "stale": (
-            "No new data for more than {stale} minutes, perhaps because the Wi-Fi or the "
+            "No new data for more than {stale}, perhaps because the Wi-Fi or the "
             "internet is down. The last picture stays, and the dot beside the clock turns "
             "hollow. Nothing to do: it keeps trying and recovers by itself."
         ),
         "waiting": (
-            "After {hide} minutes without data the map and the list are cleared, so that "
+            "After {hide} without data the map and the list are cleared, so that "
             "aircraft long gone never look as if they were still there."
         ),
         "empty": (
@@ -527,7 +527,7 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
             "da sind, steht in der Liste `{waiting}`."
         ),
         "start.welcome": (
-            "Einstecken. Zuerst begrüsst dich eine Bordkarte, etwa {welcome} Minuten lang; "
+            "Einstecken. Zuerst begrüsst dich eine Bordkarte, etwa {welcome} lang; "
             "dann erscheint die Karte. Bis die ersten Daten da sind, steht in der Liste "
             "`{waiting}`."
         ),
@@ -546,16 +546,16 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
         "rhythm.head": "Tag und Nacht",
         "rhythm": (
             "Es aktualisiert sich {every}. Von {quiet_from} bis {quiet_to} nur alle "
-            "{quiet_every} Minuten; nachts kann die Uhr darum etwas nachgehen."
+            "{quiet_every}; nachts kann die Uhr darum etwas nachgehen."
         ),
         "rhythm.always": "Es aktualisiert sich {every}, Tag und Nacht.",
         "stale": (
-            "Seit mehr als {stale} Minuten keine neuen Daten, vielleicht weil das WLAN oder "
+            "Seit mehr als {stale} keine neuen Daten, vielleicht weil das WLAN oder "
             "das Internet streikt. Das letzte Bild bleibt, der Punkt neben der Uhr wird "
             "leer. Nichts zu tun: Es probiert weiter und erholt sich von selbst."
         ),
         "waiting": (
-            "Nach {hide} Minuten ohne Daten werden Karte und Liste geleert, damit längst "
+            "Nach {hide} ohne Daten werden Karte und Liste geleert, damit längst "
             "weggeflogene Flugzeuge nie aussehen, als wären sie noch da."
         ),
         "empty": (
@@ -1427,10 +1427,10 @@ class Manual:
             "every": self.every(config.update.interval_s),
             "quiet_from": quiet.start.strftime("%H:%M") if quiet else "",
             "quiet_to": quiet.end.strftime("%H:%M") if quiet else "",
-            "quiet_every": self.decimal(config.update.quiet_interval_s / 60),
-            "stale": self.decimal(config.update.stale_after_s / 60),
-            "hide": self.decimal(config.update.hide_after_s / 60),
-            "welcome": self.decimal((config.welcome.duration_s if config.welcome else 0) / 60),
+            "quiet_every": self.duration(config.update.quiet_interval_s),
+            "stale": self.duration(config.update.stale_after_s),
+            "hide": self.duration(config.update.hide_after_s),
+            "welcome": self.duration(config.welcome.duration_s if config.welcome else 0),
             "waiting": i18n.text("waiting_for_data", lang),
             "alternate": str(ALTERNATE_EVERY_MIN),
             "anniversaries": str(len(load_anniversaries())),
@@ -1468,12 +1468,27 @@ class Manual:
         text = f"{x:g}"
         return text.replace(".", ",") if self.language == "de" else text
 
-    def every(self, seconds: float) -> str:
-        """How often the display updates, as prose: every minute, every 1.5 minutes."""
+    def duration(self, seconds: float) -> str:
+        """A span of time with its unit: 15 seconds, 1 minute, 1.5 minutes (German likewise)."""
+        de = self.language == "de"
+        if seconds < 60:
+            whole = max(round(seconds), 0)
+            unit = ("Sekunde", "Sekunden") if de else ("second", "seconds")
+            return f"{whole} {unit[0] if whole == 1 else unit[1]}"
         minutes = seconds / 60
-        if self.language == "de":
-            return "jede Minute" if minutes == 1 else f"alle {self.decimal(minutes)} Minuten"
-        return "every minute" if minutes == 1 else f"every {self.decimal(minutes)} minutes"
+        unit = ("Minute", "Minuten") if de else ("minute", "minutes")
+        return f"{self.decimal(minutes)} {unit[0] if minutes == 1 else unit[1]}"
+
+    def every(self, seconds: float) -> str:
+        """How often the display updates, as prose: every minute, every 30 seconds."""
+        if seconds in (1, 60):
+            unit = ("Sekunde", "Minute") if self.language == "de" else ("second", "minute")
+            return (
+                f"jede {unit[seconds == 60]}"
+                if self.language == "de"
+                else f"every {unit[seconds == 60]}"
+            )
+        return ("alle " if self.language == "de" else "every ") + self.duration(seconds)
 
     def compass(self, degrees: float) -> str:
         return COMPASS[self.language][round(degrees / 45) % 8]

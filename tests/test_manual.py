@@ -479,8 +479,30 @@ def test_numbers_are_written_as_each_language_writes_them(manual):
     )
     en = manual.make_manual(config, "en", (), START).values
     de = manual.make_manual(config, "de", (), START).values
-    assert (en["welcome"], en["half"]) == ("1.5", "22.5\u00a0km")
-    assert (de["welcome"], de["half"]) == ("1,5", "22,5\u00a0km")
+    assert (en["welcome"], en["half"]) == ("1.5 minutes", "22.5\u00a0km")
+    assert (de["welcome"], de["half"]) == ("1,5 Minuten", "22,5\u00a0km")
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        ("en", ("every 30 seconds", "15 seconds", "30 minutes", "5 minutes")),
+        ("de", ("alle 30 Sekunden", "15 Sekunden", "30 Minuten", "5 Minuten")),
+    ],
+)
+def test_durations_use_seconds_below_a_minute(manual, language, expected):
+    config = Config(
+        update=UpdateConfig(interval_s=30, quiet_interval_s=1800, stale_after_s=300),
+        welcome=WelcomeConfig(passenger="ALEX", duration_s=15),
+    )
+    values = manual.make_manual(config, language, (), START).values
+    assert (values["every"], values["welcome"], values["quiet_every"], values["stale"]) == expected
+
+
+@pytest.mark.parametrize(("language", "text"), [("en", "every minute"), ("de", "jede Minute")])
+def test_a_minute_is_still_every_minute(manual, language, text):
+    config = Config(update=UpdateConfig(interval_s=60))
+    assert manual.make_manual(config, language, (), START).values["every"] == text
 
 
 def test_cover_and_privacy_follow_the_settings(manual):
