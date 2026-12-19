@@ -115,13 +115,18 @@ none by default.
 | `latitude` | required | Degrees north (−90 to 90). |
 | `longitude` | required | Degrees east (−180 to 180). |
 
-A place must lie within `radar.range_km` of the radar centre. Aircraft come first: the
-square is always drawn, but the name is only drawn where it touches no aircraft, trail,
-badge, airport glyph or code, scope label or other name, so names appear and disappear with
-how busy the area is. It goes to the right of the square if it can, otherwise to the left,
-above or below, and is left out for that frame if none of them is free. Aircraft, trails,
-badges and the airport code are placed as if there were no places. Errors name the entry,
-counted from 1: `radar.places[2].name: missing; …`.
+A place must lie within `radar.range_km` of the radar centre. The square is always drawn.
+The name is placed the way map labels are: first upper right of the square, then lower
+right, upper left, lower left, right, left, above and below, with a two-pixel gap. A
+position is out if it would cover an aircraft, a badge or its leader line, the airport, the
+centre ring, a scope label, another place's square or name, or leave the scope; then the
+name moves to the next position, and is left out for that frame if none is free. Trail and
+range-ring dots do not rule a position out: the name sits on a small white box that
+interrupts them, but a position over many dots loses to a cleaner one. Aircraft, trails and
+badges are placed first and never move for a name. The airport code is placed before the
+names (so it takes the better position), then the names in the order you list them, so list
+the more important ones first. Errors name the entry, counted from 1:
+`radar.places[2].name: missing; …`.
 
 ```toml
 [[radar.places]]
