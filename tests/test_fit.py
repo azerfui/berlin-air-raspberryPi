@@ -61,3 +61,16 @@ def test_yearly_countdown_is_measured_at_days_before():
     assert ("days.countdowns[1].text", "NOCH 60 TAGE BIS ZU DEN FERIEN", True) in fit.header_texts(
         config
     )
+
+
+def test_years_are_measured_at_the_widest_two_digit_number():
+    from zurich_air.config import PersonalDay
+
+    config = Config(
+        days=DaysConfig(personal=(PersonalDay("05-17", "{years}. Jubilaeum", since=2010),))
+    )
+    ((key, text, icon),) = [t for t in fit.header_texts(config) if t[0].startswith("days.")]
+    assert (key, icon) == ("days.personal[1].text", True)
+    widest = max(fit.header_width(f"{n}. JUBILAEUM") for n in range(10, 100))
+    assert text.endswith(". JUBILAEUM") and fit.header_width(text) == widest
+    assert 10 <= int(text.split(".")[0]) <= 99

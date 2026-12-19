@@ -133,6 +133,8 @@ sechselaeuten = []          # ["2027-04-19"]: the date to use, in years the comp
 # icon = "cake"
 # from_year = 2030          # optional, yearly days only: first year shown
 # until_year = 2040         # optional: last year shown
+# since = 2010              # optional, yearly days only: text = "{years}. company jubilee"
+#                           # then counts the years (shown year minus since)
 
 # A countdown, shown from start until the day before target; {days} is the days left.
 # [[days.countdowns]]

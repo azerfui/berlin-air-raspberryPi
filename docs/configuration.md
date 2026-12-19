@@ -340,10 +340,11 @@ Your own days, one table per day.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `date` | required | `"MM-DD"` for every year (`"02-29"` is shown on 28 February in other years), or `"YYYY-MM-DD"` for one day only. Unquoted TOML dates are accepted. |
-| `text` | required | The header text, shown upper case. May use `{name}`. Must fit beside the clock together with its icon. |
+| `text` | required | The header text, shown upper case. May use `{name}`, and `{years}` with `since`. Must fit beside the clock together with its icon (`{years}` is measured at its widest two-digit value). |
 | `icon` | `"star"` | The picture beside it: `tree`, `cake`, `heart`, `rings`, `star`, `egg`, `swiss`, `candle`, `sun`, `moon`, `clock`, `plane`, `bell`, `gift`, `balloon`, `flower`, `leaf` or `crown`. |
 | `from_year` | none | Yearly days only: the first year the day is shown, for example an anniversary that starts in 2030. |
 | `until_year` | none | Yearly days only: the last year it is shown (inclusive). Not before `from_year`. Either key on a `"YYYY-MM-DD"` day is an error. |
+| `since` | none | Yearly days only: the year to count from, for an anniversary. The text may then use `{years}`, the shown year minus `since` (with `since = 2010`, 2027 shows 17). The day is not shown in years where that is below 1. `{years}` without `since`, or `since` on a `"YYYY-MM-DD"` day, is an error. Works with `from_year` and `until_year`. |
 
 Errors name the entry, counted from 1: `days.personal[1].date: missing; use "MM-DD" or "YYYY-MM-DD"`.
 
@@ -510,6 +511,11 @@ date = "09-12"
 text = "Happy anniversary, {name}"
 icon = "rings"
 from_year = 2030
+
+[[days.personal]]
+date = "03-01"
+text = "{years}. FIRMENJUBILÄUM"
+since = 2010
 
 [[days.countdowns]]
 start = "2026-12-01"

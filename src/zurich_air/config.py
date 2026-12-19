@@ -186,13 +186,17 @@ class PersonalConfig:
 
 @dataclass(frozen=True)
 class PersonalDay:
-    """A yearly (``"MM-DD"``) or one-off (``"YYYY-MM-DD"``) day with its own header text."""
+    """A yearly (``"MM-DD"``) or one-off (``"YYYY-MM-DD"``) day with its own header text.
+
+    A yearly day with *since* may use ``{years}`` in its text, the shown year minus *since*.
+    """
 
     date: str = ""
     text: str = ""
     icon: str = "star"
     from_year: int | None = None  # yearly days only: first year shown
     until_year: int | None = None  # yearly days only: last year shown (inclusive)
+    since: int | None = None  # yearly days only: the year {years} counts from
 
 
 @dataclass(frozen=True)
@@ -502,9 +506,11 @@ def _validate_days(cfg: Config) -> None:
             raise ConfigError(f"{key}.date: {day.date!r} is not a date; {_DAY_HINT}") from None
         if not day.text.strip():
             raise ConfigError(f"{key}.text: must not be empty")
-        _check_text(f"{key}.text", day.text, {"name"}, name)
+        _check_text(f"{key}.text", day.text, {"name", "years"}, name)
         _validate_icon(f"{key}.icon", day.icon)
         _validate_years(key, day)
+        if day.since is None and "years" in _placeholders_or_none(day.text):
+            raise ConfigError(f"{key}.text: {{years}} needs {key}.since, the year to count from")
     for special_id, override in days.texts.items():
         key = f"days.texts.{special_id}"
         if special_id not in SPECIAL_DAY_IDS:
@@ -521,15 +527,16 @@ def _validate_days(cfg: Config) -> None:
 
 
 def _validate_years(key: str, day: PersonalDay) -> None:
-    """``from_year`` and ``until_year``: whole years, in order, on a yearly day only."""
+    """``from_year``, ``until_year`` and ``since``: whole years, the first two in order, on a
+    yearly day only."""
     first, last = day.from_year, day.until_year
-    if first is None and last is None:
+    if first is None and last is None and day.since is None:
         return
+    fields = (("from_year", first), ("until_year", last), ("since", day.since))
     if parse_day(day.date)[0] is not None:
-        raise ConfigError(
-            f'{key}: from_year and until_year only apply to a yearly day (use "MM-DD")'
-        )
-    for field_name, value in (("from_year", first), ("until_year", last)):
+        offender = next(name for name, value in fields if value is not None)
+        raise ConfigError(f'{key}.{offender}: only applies to a yearly day (use "MM-DD")')
+    for field_name, value in fields:
         if value is not None and not 1 <= value <= 9999:
             raise ConfigError(f"{key}.{field_name}: {value} is not a year")
     if first is not None and last is not None and first > last:

@@ -795,7 +795,8 @@ def coming_days(config: Config, start: date) -> list[Coming]:
         if when is None or when < start:
             when = personal_date(entry, start.year + 1)
         if when is not None and start <= when < end:
-            found.append(Coming(when, None, entry.text.format(name=name).upper(), entry.icon))
+            text = entry.text.format(name=name, years=when.year - (entry.since or 0)).upper()
+            found.append(Coming(when, None, text, entry.icon))
     for countdown in config.days.countdowns:
         # a yearly one comes round again; a full-date one is the same span every year
         spans = {countdown_span(countdown, year) for year in range(start.year, start.year + 3)}

@@ -14,13 +14,16 @@ ALTERNATE_EVERY_MIN = 15
 
 def personal_date(entry: PersonalDay, year: int) -> date | None:
     """The day *entry* falls on in *year*, or None when it does not (a yearly day outside its
-    from_year/until_year). A one-off date is the same whatever the year."""
+    from_year/until_year, or before the first anniversary of its ``since``). A one-off date is
+    the same whatever the year."""
     fixed, month, dom = parse_day(entry.date)
     if fixed is not None:
         return date(fixed, month, dom)
     if entry.from_year is not None and year < entry.from_year:
         return None
     if entry.until_year is not None and year > entry.until_year:
+        return None
+    if entry.since is not None and year - entry.since < 1:
         return None
     return dates.yearly(year, month, dom)
 
@@ -43,7 +46,8 @@ def greetings_on(day: date, config: Config) -> list[Greeting]:
     for entry in config.days.personal:
         if personal_date(entry, day.year) != day:
             continue
-        found.append(Greeting(entry.text.format(name=name).upper(), entry.icon))
+        text = entry.text.format(name=name, years=day.year - (entry.since or 0))
+        found.append(Greeting(text.upper(), entry.icon))
     for countdown in config.days.countdowns:
         for year in (day.year, day.year + 1):  # a yearly one may run into the new year
             start, target = countdown_span(countdown, year)

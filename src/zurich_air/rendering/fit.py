@@ -81,7 +81,11 @@ def header_texts(config: Config) -> list[tuple[str, str, bool]]:
         ("display.title" if config.display.title else "location.name", title_text(config), False)
     ]
     for i, day in enumerate(config.days.personal, 1):
-        texts.append((f"days.personal[{i}].text", day.text.format(name=name).upper(), True))
+        text = max(  # the widest two-digit {years}
+            (day.text.format(name=name, years=years).upper() for years in range(10, 100)),
+            key=header_width,
+        )
+        texts.append((f"days.personal[{i}].text", text, True))
     for special_id, override in config.days.texts.items():
         text = override.text.format(name=name).upper()
         texts.append((f"days.texts.{special_id}", text, True))

@@ -157,3 +157,28 @@ def test_yearly_countdown_to_february_29_follows_the_yearly_rule():
     assert greetings_on(date(2027, 2, 25), cfg) == [Greeting("3 DAYS TO THE HOLIDAYS", "star")]
     assert greetings_on(date(2027, 2, 27), cfg) == [Greeting("ONE DAY TO THE HOLIDAYS", "star")]
     assert greetings_on(date(2027, 2, 28), cfg) == []  # the target day itself, as in 2028
+
+
+def jubilee(**kw):
+    day = PersonalDay("05-17", "{years}. company jubilee", "star", **kw)
+    return Config(days=DaysConfig(personal=(day,)))
+
+
+def test_years_count_uses_the_shown_year():
+    cfg = jubilee(since=2010)
+    assert greetings_on(date(2027, 5, 17), cfg) == [Greeting("17. COMPANY JUBILEE", "star")]
+    assert greetings_on(date(2011, 5, 17), cfg) == [Greeting("1. COMPANY JUBILEE", "star")]
+
+
+def test_day_is_not_shown_before_the_first_year():
+    cfg = jubilee(since=2027)
+    assert greetings_on(date(2026, 5, 17), cfg) == []
+    assert greetings_on(date(2027, 5, 17), cfg) == []  # zero years
+    assert greetings_on(date(2028, 5, 17), cfg) == [Greeting("1. COMPANY JUBILEE", "star")]
+
+
+def test_years_combine_with_the_year_range():
+    cfg = jubilee(since=2010, from_year=2020, until_year=2022)
+    assert greetings_on(date(2019, 5, 17), cfg) == []
+    assert greetings_on(date(2020, 5, 17), cfg) == [Greeting("10. COMPANY JUBILEE", "star")]
+    assert greetings_on(date(2023, 5, 17), cfg) == []

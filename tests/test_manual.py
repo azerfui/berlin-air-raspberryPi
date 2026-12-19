@@ -209,6 +209,21 @@ def test_coming_yearly_countdowns(manual):
     ]
 
 
+def test_coming_days_count_years(manual):
+    config = Config(
+        days=DaysConfig(
+            personal=(
+                PersonalDay("05-17", "{years}. JUBILEE", "star", since=2010),
+                PersonalDay("12-19", "{years}. TODAY", "star", since=2026),
+                PersonalDay("06-01", "{years}. NEW", "star", since=2027),
+            )
+        )
+    )
+    assert [(c.first, c.text) for c in manual.coming_days(config, START)] == [
+        (date(2027, 5, 17), "17. JUBILEE"),
+    ]
+
+
 def test_coming_days_honour_from_and_until_year(manual):
     config = Config(
         days=DaysConfig(

@@ -366,6 +366,27 @@ def test_rotation_interval_is_only_checked_when_rotating(tmp_path):
         ),
         ('[[days.personal]]\ndate = "05-17"\ntext = "HI"\nwhen = "x"\n', "days.personal[1].when"),
         (
+            '[[days.personal]]\ndate = "05-17"\ntext = "{years}. JUBILAEUM"\n',
+            "days.personal[1].text",
+        ),
+        (
+            '[[days.personal]]\ndate = "2027-05-17"\ntext = "HI"\nsince = 2010\n',
+            "days.personal[1].since",
+        ),
+        (
+            '[[days.personal]]\ndate = "2027-05-17"\ntext = "{years}"\nsince = 2010\n',
+            "days.personal[1].since",
+        ),
+        ('[[days.personal]]\ndate = "05-17"\ntext = "HI"\nsince = 0\n', "days.personal[1].since"),
+        (
+            '[[days.personal]]\ndate = "05-17"\ntext = "{years}. HI"\nsince = 2010.5\n',
+            "days.personal[1].since",
+        ),
+        (
+            '[[days.personal]]\ndate = "05-17"\ntext = "{years}. ' + "W" * 28 + '"\nsince = 2010\n',
+            "days.personal[1].text",
+        ),  # too wide, even with the widest number
+        (
             '[[days.countdowns]]\nstart = "2027-06-12"\ntarget = "2026-12-24"\n'
             'text = "{days} TO GO"\n',
             "days.countdowns[1]",
@@ -521,3 +542,11 @@ def test_yearly_countdown_loads(tmp_path):
     )
     (countdown,) = load_config(path).days.countdowns
     assert (countdown.start, countdown.target, countdown.days_before) == ("", "07-14", 20)
+
+
+def test_since_loads(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(
+        '[[days.personal]]\ndate = "05-17"\ntext = "{years}. FIRMENJUBILÄUM"\nsince = 2010\n'
+    )
+    assert load_config(path).days.personal[0].since == 2010
