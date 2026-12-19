@@ -5,11 +5,24 @@ from __future__ import annotations
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from zurich_air.config import Config, parse_day
+from zurich_air.config import Config, PersonalDay, parse_day
 from zurich_air.days import Greeting, dates
 from zurich_air.days.calendars import calendar_days
 
 ALTERNATE_EVERY_MIN = 15
+
+
+def personal_date(entry: PersonalDay, year: int) -> date | None:
+    """The day *entry* falls on in *year*, or None when it does not (a yearly day outside its
+    from_year/until_year). A one-off date is the same whatever the year."""
+    fixed, month, dom = parse_day(entry.date)
+    if fixed is not None:
+        return date(fixed, month, dom)
+    if entry.from_year is not None and year < entry.from_year:
+        return None
+    if entry.until_year is not None and year > entry.until_year:
+        return None
+    return dates.yearly(year, month, dom)
 
 
 def greetings_on(day: date, config: Config) -> list[Greeting]:
@@ -17,15 +30,7 @@ def greetings_on(day: date, config: Config) -> list[Greeting]:
     name = config.personal.name
     found = []
     for entry in config.days.personal:
-        year, month, dom = parse_day(entry.date)
-        if year is None:
-            if entry.from_year is not None and day.year < entry.from_year:
-                continue
-            if entry.until_year is not None and day.year > entry.until_year:
-                continue
-            if dates.yearly(day.year, month, dom) != day:
-                continue
-        elif date(year, month, dom) != day:
+        if personal_date(entry, day.year) != day:
             continue
         found.append(Greeting(entry.text.format(name=name).upper(), entry.icon))
     for countdown in config.days.countdowns:

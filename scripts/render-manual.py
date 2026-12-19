@@ -43,7 +43,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from zurich_air import i18n
 from zurich_air.cli import preview_scene
-from zurich_air.config import LANGUAGES, Config, ConfigError, load_config, parse_day
+from zurich_air.config import LANGUAGES, Config, ConfigError, load_config
 from zurich_air.data import airports as airport_data
 from zurich_air.data import synthetic
 from zurich_air.data.aircraft import Aircraft
@@ -52,7 +52,7 @@ from zurich_air.data.reference import operator_name
 from zurich_air.data.routes import cached_routes
 from zurich_air.days import Greeting, dates
 from zurich_air.days.calendars import calendar_days, load_anniversaries
-from zurich_air.days.select import ALTERNATE_EVERY_MIN
+from zurich_air.days.select import ALTERNATE_EVERY_MIN, personal_date
 from zurich_air.processing.geo import M_PER_FT
 from zurich_air.processing.route_check import VerifiedRoute
 from zurich_air.rendering import fit, formatting
@@ -791,14 +791,10 @@ def coming_days(config: Config, start: date) -> list[Coming]:
     name = config.personal.name
     found = []
     for entry in config.days.personal:
-        year, month, day = parse_day(entry.date)
-        if year is None:
-            when = dates.yearly(start.year, month, day)
-            if when < start:
-                when = dates.yearly(start.year + 1, month, day)
-        else:
-            when = date(year, month, day)
-        if start <= when < end:
+        when = personal_date(entry, start.year)
+        if when is None or when < start:
+            when = personal_date(entry, start.year + 1)
+        if when is not None and start <= when < end:
             found.append(Coming(when, None, entry.text.format(name=name).upper(), entry.icon))
     for countdown in config.days.countdowns:
         target = date.fromisoformat(countdown.target)

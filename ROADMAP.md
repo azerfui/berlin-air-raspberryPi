@@ -39,7 +39,8 @@ on the Pi.
   start that does not wait for time sync, so it comes up without a network.
 - [x] **Personal touches.** Special days and countdowns in the header, a boarding-pass
   welcome card, an overhead line, rotating flight-list rows, a marked radar centre,
-  and German text; all off by default.
+  and German text. The centre ring and the star are always on, the overhead line is on at
+  2.5 km, and the rest is off until configured.
 - [x] **`zurich-air doctor`.** A setup self-check, run at the end of every install.
 - [x] **Documentation.** Reading the display, hardware, Pi setup, configuration,
   troubleshooting, how it works, data sources and development.

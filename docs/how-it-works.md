@@ -373,7 +373,7 @@ another synthetic scene ([Development](development.md#explain-the-ranking)), and
 
 ## Special days and the welcome card
 
-Both live apart from the traffic and are off unless configured.
+Both live apart from the traffic. Special days show only when you configure them, and the welcome card is off until you switch it on.
 
 **Special days.** `days/select.py` collects the greetings for the local date: personal
 days, then countdowns, then the enabled calendars (`days/calendars.py`, with the date

@@ -9,7 +9,15 @@ from zurich_air.config import Config
 from zurich_air.rendering import fit, formatting
 from zurich_air.rendering.fonts import cap_height, draw_text, font
 from zurich_air.rendering.icons import draw_icon
-from zurich_air.rendering.layout import ICON_GAP, ICON_SIZE, TITLE, TRACKING, Layout
+from zurich_air.rendering.layout import (
+    ICON_GAP,
+    ICON_SIZE,
+    LIVE_DOT_GAP,
+    LIVE_DOT_RADIUS,
+    TITLE,
+    TRACKING,
+    Layout,
+)
 from zurich_air.rendering.scene import Scene
 from zurich_air.rendering.symbols import BLACK, draw_dot
 
@@ -34,8 +42,8 @@ def draw_header(image: Image.Image, layout: Layout, config: Config, scene: Scene
         width = draw_text(
             draw, right, layout.header_baseline, clock, fnt, tracking=TRACKING, align="right"
         )
-        radius = 3
-        cx = right - width - 6 - radius
+        radius = LIVE_DOT_RADIUS
+        cx = right - width - LIVE_DOT_GAP - radius
         cy = layout.header_baseline - cap_height(fnt) // 2
         draw_dot(draw, cx, cy, radius, filled=scene.status == "live")
     draw.line((layout.margin, layout.header_rule_y, right - 1, layout.header_rule_y), fill=BLACK)

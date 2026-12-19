@@ -192,6 +192,19 @@ def test_the_next_twelve_months(manual):
     assert manual.coming_days(Config(), START) == []
 
 
+def test_coming_days_honour_from_and_until_year(manual):
+    config = Config(
+        days=DaysConfig(
+            personal=(
+                PersonalDay("05-17", "LATER", "star", from_year=2030),
+                PersonalDay("05-18", "EARLIER", "star", until_year=2026),
+                PersonalDay("05-19", "NOW", "star", from_year=2027, until_year=2027),
+            )
+        )
+    )
+    assert [c.text for c in manual.coming_days(config, START)] == ["NOW"]
+
+
 # --- pages and the PDF --------------------------------------------------------------------
 
 

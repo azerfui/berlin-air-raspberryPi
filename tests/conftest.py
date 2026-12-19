@@ -47,10 +47,7 @@ def recorded_text(monkeypatch) -> list[Drawn]:
     """Every string the header, footer, radar and flight list draw, with where it went."""
     drawn: list[Drawn] = []
     for name in RECORDED_MODULES:
-        try:
-            module = importlib.import_module(f"zurich_air.rendering.{name}")
-        except ModuleNotFoundError:  # the welcome card arrives with a later task
-            continue
+        module = importlib.import_module(f"zurich_air.rendering.{name}")
         original = module.draw_text
 
         def record(draw, x, baseline, text, *args, _original=original, _name=module, **kwargs):
