@@ -143,10 +143,10 @@ def test_equinox_date_follows_the_time_zone():  # 2026-09-23 00:05 UTC
 
 @pytest.mark.parametrize(
     ("year", "expected"),
-    [(2024, date(2024, 9, 16)), (2026, date(2026, 9, 14)), (2027, date(2027, 9, 13)),
-     (2029, date(2029, 9, 10))],
+    [(2019, date(2019, 9, 9)), (2024, date(2024, 9, 9)), (2025, date(2025, 9, 15)),
+     (2026, date(2026, 9, 14)), (2027, date(2027, 9, 13)), (2029, date(2029, 9, 10))],
 )  # fmt: skip
-def test_knabenschiessen_is_the_monday_after_the_second_saturday_of_september(year, expected):
+def test_knabenschiessen_is_the_monday_after_the_second_sunday_of_september(year, expected):
     assert dates.knabenschiessen(year) == expected
     assert expected.weekday() == dates.MONDAY
 

@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-MONDAY, SATURDAY, SUNDAY = 0, 5, 6
+MONDAY, SUNDAY = 0, 6
 
 # Meeus, Astronomical Algorithms, 2nd ed., ch. 27: mean JDE of the equinoxes and solstices
 # (table 27.B, valid for years 1000 to 3000) as polynomials in Y = (year - 2000) / 1000,
@@ -137,8 +137,8 @@ def equinoxes(year: int, timezone: str) -> tuple[date, date]:
 
 
 def knabenschiessen(year: int) -> date:
-    """Knabenschiessen: the Monday after the second Saturday of September."""
-    return nth_weekday(year, 9, SATURDAY, 2) + timedelta(days=2)
+    """Knabenschiessen: the Monday after the second Sunday of September."""
+    return nth_weekday(year, 9, SUNDAY, 2) + timedelta(days=1)
 
 
 def clock_changes(year: int, timezone: str) -> list[tuple[date, bool]]:

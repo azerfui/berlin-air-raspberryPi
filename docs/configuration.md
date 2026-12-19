@@ -268,7 +268,7 @@ German text is shown with `display.language = "de"`.
 | `zurich` | Sechseläuten: the third Monday of April, or the date in `days.sechselaeuten` | bell | HAPPY SECHSELÄUTEN | SCHÖNES SECHSELÄUTEN |
 | `zurich` | 2 January | star | HAPPY BERCHTOLD'S DAY | SCHÖNEN BERCHTOLDSTAG |
 | `zurich` | 1 May | flower | HAPPY LABOUR DAY | SCHÖNEN 1. MAI |
-| `zurich` | Knabenschiessen: the Monday after the second Saturday of September | star | KNABENSCHIESSEN TODAY | HEUTE IST KNABENSCHIESSEN |
+| `zurich` | Knabenschiessen: the Monday after the second Sunday of September | star | KNABENSCHIESSEN TODAY | HEUTE IST KNABENSCHIESSEN |
 | `zurich` | 6 December | star | HAPPY ST NICHOLAS DAY | SCHÖNEN SAMICHLAUSTAG |
 | `zurich` | The four Sundays of Advent (the fourth is the last Sunday before 25 December) | candle | FIRST / SECOND / THIRD / FOURTH SUNDAY OF ADVENT | ERSTER / ZWEITER / DRITTER / VIERTER ADVENT |
 | `seasons` | March equinox (astronomical, local date) | flower | FIRST DAY OF SPRING | FRÜHLINGSANFANG |
