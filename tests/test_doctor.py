@@ -184,52 +184,67 @@ def test_mock_output_dir_not_writable_fails(tmp_path):
     assert result.detail == f"mock: cannot write to {tmp_path}"
 
 
-def waveshare(tmp_path, *, spi=True, missing=(), available=True, monkeypatch):
-    device = tmp_path / "spidev0.0"
+def waveshare(tmp_path, *, spi=True, gpio=True, missing=(), denied=()):
+    spi_device, gpio_device = tmp_path / "spidev0.0", tmp_path / "gpiochip0"
     if spi:
-        device.touch()
+        spi_device.touch()
+    if gpio:
+        gpio_device.touch()
 
     def import_module(name):
         if name in missing:
             raise ImportError(f"No module named {name!r}")
 
-    if available:
-        monkeypatch.setattr(doctor, "AVAILABLE_BACKENDS", ("mock", "waveshare"))
+    def access(path, mode):
+        return path.name not in denied
+
     config = with_display(backend="waveshare")
-    return doctor.check_display(config, spi_device=device, import_module=import_module)
+    return doctor.check_display(
+        config,
+        spi_device=spi_device,
+        gpio_device=gpio_device,
+        import_module=import_module,
+        access=access,
+    )
 
 
-def test_panel_prerequisites_in_place(tmp_path, monkeypatch):
-    results = waveshare(tmp_path, monkeypatch=monkeypatch)
+def test_panel_prerequisites_in_place(tmp_path):
+    results = waveshare(tmp_path)
     assert [(r.name, r.status) for r in results] == [
         ("Display", "OK"),
         ("SPI", "OK"),
+        ("GPIO", "OK"),
         ("Libraries", "OK"),
     ]
     assert results[0].detail == "waveshare 400x300, rotation 0"
 
 
-def test_panel_without_spi_fails(tmp_path, monkeypatch):
-    _, spi, _ = waveshare(tmp_path, spi=False, monkeypatch=monkeypatch)
+def test_panel_without_spi_fails(tmp_path):
+    _, spi, *_ = waveshare(tmp_path, spi=False)
     assert spi.status == "FAIL"
     assert spi.hint == "sudo raspi-config nonint do_spi 0 && sudo reboot"
 
 
+def test_panel_spi_without_permission_fails(tmp_path):
+    _, spi, *_ = waveshare(tmp_path, denied=("spidev0.0",))
+    assert spi.status == "FAIL" and "usermod -aG spi" in spi.hint
+
+
+def test_panel_gpio_missing_or_forbidden_fails(tmp_path):
+    *_, gpio, _ = waveshare(tmp_path, gpio=False)
+    assert gpio.status == "FAIL" and gpio.hint
+    *_, gpio, _ = waveshare(tmp_path, denied=("gpiochip0",))
+    assert gpio.status == "FAIL" and "usermod -aG gpio" in gpio.hint
+
+
 @pytest.mark.parametrize("missing", [("spidev",), ("gpiozero",), ("spidev", "gpiozero")])
-def test_panel_without_libraries_fails(tmp_path, monkeypatch, missing):
-    *_, libraries = waveshare(tmp_path, missing=missing, monkeypatch=monkeypatch)
+def test_panel_without_libraries_fails(tmp_path, missing):
+    *_, libraries = waveshare(tmp_path, missing=missing)
     assert libraries.status == "FAIL"
     assert libraries.detail == f"cannot import {' and '.join(missing)}"
     assert libraries.hint.startswith(
         "sudo apt install python3-spidev python3-lgpio python3-gpiozero"
     )
-
-
-def test_panel_backend_without_a_driver_fails(tmp_path, monkeypatch):
-    display, spi, libraries = waveshare(tmp_path, available=False, monkeypatch=monkeypatch)
-    assert display.status == "FAIL"
-    assert 'display.backend = "mock"' in display.hint
-    assert spi.status == libraries.status == "OK"  # still worth knowing
 
 
 # Data sources

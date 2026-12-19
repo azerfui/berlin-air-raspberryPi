@@ -38,7 +38,6 @@ from zurich_air.data import metar, provider
 from zurich_air.data.airports import lookup
 from zurich_air.data.metar import METAR_URL, MetarSource
 from zurich_air.data.provider import PRESETS, ProviderError, make_source
-from zurich_air.display import AVAILABLE_BACKENDS
 from zurich_air.extras import WEATHER_TIMEOUT_S
 from zurich_air.pipeline import build_scene
 from zurich_air.processing.geo import distance_km
@@ -50,6 +49,7 @@ STATUSES: tuple[Status, ...] = ("OK", "WARN", "FAIL", "SKIP")
 
 SERVICE = "zurich-air"
 CONFIG_NAME = "config.toml"  # the installer's config file, in the app directory
+GPIO_DEVICE = Path("/dev/gpiochip0")  # the Pi Zero 2 W header: DC, RST and BUSY
 SPI_DEVICE = Path("/dev/spidev0.0")  # SPI0, chip select 0: the e-paper HAT
 SYSTEMD_RUNTIME = Path("/run/systemd/system")  # exists only when systemd is running
 HARDWARE_MODULES = ("spidev", "gpiozero")
@@ -184,6 +184,7 @@ def check_display(
     *,
     spi_device: Path = SPI_DEVICE,
     import_module: Callable[[str], Any] = importlib.import_module,
+    gpio_device: Path = GPIO_DEVICE,
     access: Callable[[Path, int], bool] = os.access,
 ) -> list[CheckResult]:
     """The mock backend can write its PNG files; the panel's prerequisites are in place.
@@ -194,16 +195,12 @@ def check_display(
     if display.backend == "mock":
         return [_check_output_dir(Path(display.output_dir), access)]
     name = f"{display.backend} {display.width}x{display.height}, rotation {display.rotation}"
-    if display.backend in AVAILABLE_BACKENDS:
-        backend = CheckResult("Display", "OK", name)
-    else:
-        backend = CheckResult(
-            "Display",
-            "FAIL",
-            f"{name}: this version has no driver for it yet",
-            'set display.backend = "mock" until it has',
-        )
-    return [backend, check_spi(spi_device), check_hardware_modules(import_module)]
+    return [
+        CheckResult("Display", "OK", name),
+        check_spi(spi_device, access),
+        check_gpio(gpio_device, access),
+        check_hardware_modules(import_module),
+    ]
 
 
 def _check_output_dir(path: Path, access: Callable[[Path, int], bool]) -> CheckResult:
@@ -277,16 +274,43 @@ def check_route_cache(
     return CheckResult("Route cache", "OK", f"{target}, {files} airline files")
 
 
-def check_spi(device: Path = SPI_DEVICE) -> CheckResult:
-    """SPI is enabled, as the e-paper panel needs."""
-    if device.exists():
-        return CheckResult("SPI", "OK", f"{device} present")
-    return CheckResult(
-        "SPI",
-        "FAIL",
-        f"no {device}: SPI is off",
-        "sudo raspi-config nonint do_spi 0 && sudo reboot",
-    )
+def check_spi(
+    device: Path = SPI_DEVICE, access: Callable[[Path, int], bool] = os.access
+) -> CheckResult:
+    """SPI is enabled, and this user may use it, as the e-paper panel needs."""
+    if not device.exists():
+        return CheckResult(
+            "SPI",
+            "FAIL",
+            f"no {device}: SPI is off",
+            "sudo raspi-config nonint do_spi 0 && sudo reboot",
+        )
+    if not access(device, os.R_OK | os.W_OK):
+        return CheckResult(
+            "SPI",
+            "FAIL",
+            f"{device} is not readable and writable by this user",
+            "sudo usermod -aG spi $USER, then log in again (and restart the service)",
+        )
+    return CheckResult("SPI", "OK", f"{device} present and accessible")
+
+
+def check_gpio(
+    device: Path = GPIO_DEVICE, access: Callable[[Path, int], bool] = os.access
+) -> CheckResult:
+    """The GPIO chip exists and this user may use it (DC, RST and BUSY are GPIO lines)."""
+    if not device.exists():
+        return CheckResult(
+            "GPIO", "FAIL", f"no {device}", "run on the Raspberry Pi; the kernel must expose GPIO"
+        )
+    if not access(device, os.R_OK | os.W_OK):
+        return CheckResult(
+            "GPIO",
+            "FAIL",
+            f"{device} is not readable and writable by this user",
+            "sudo usermod -aG gpio $USER, then log in again (and restart the service)",
+        )
+    return CheckResult("GPIO", "OK", f"{device} accessible")
 
 
 def check_hardware_modules(
