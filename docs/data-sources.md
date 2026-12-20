@@ -213,7 +213,7 @@ if the first fails. With the default settings it looks like this:
 
 ```text
 GET https://opendata.adsb.fi/api/v3/lat/47.3769/lon/8.5417/dist/38
-User-Agent: zurich-air/0.1.0
+User-Agent: zurich-air/1.0.0
 Accept: application/json
 ```
 
@@ -230,7 +230,7 @@ user agent:
 
 ```text
 GET https://aviationweather.gov/api/data/metar?ids=LSZH&format=json
-User-Agent: zurich-air/0.1.0
+User-Agent: zurich-air/1.0.0
 Accept: application/json
 ```
 
@@ -240,7 +240,7 @@ changes:
 
 ```text
 GET https://raw.githubusercontent.com/vradarserver/standing-data/main/routes/schema-01/S/SWR-all.csv
-User-Agent: zurich-air/0.1.0
+User-Agent: zurich-air/1.0.0
 Accept-Encoding: gzip
 ```
 

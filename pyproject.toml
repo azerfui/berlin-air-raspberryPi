@@ -1,6 +1,6 @@
 [project]
 name = "zurich-air"
-version = "0.1.0"
+version = "1.0.0"
 description = "Minimalist Raspberry Pi e-paper flight tracker displaying live aircraft around Zürich."
 readme = "README.md"
 license = "MIT"
