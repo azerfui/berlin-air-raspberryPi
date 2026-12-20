@@ -248,11 +248,22 @@ uv run python scripts/render-docs-images.py
 The user manual is a PDF drawn the same way, from a configuration:
 
 ```sh
-uv run python scripts/render-manual.py --config config.toml [--language en|de] [--out FILE] \
-    [--from YYYY-MM-DD] [--no-route-cache]
+uv run python scripts/render-manual.py --config config.toml [--language en|de] \
+    [--paper a4|postcard] [--out FILE] [--from YYYY-MM-DD] [--no-route-cache]
 ```
 
-Its pages are 1-bit at 300 dpi and the PDF has a fixed title and no dates, so the same
+`--paper postcard` makes a postcard edition instead of the A4 pages: six or seven
+landscape cards of 148 × 100 mm, one topic each, as a PDF (default
+`previews/manual-postcard.pdf`) and as a JPEG per card beside it (`manual-postcard-1.jpg`,
+…). It is meant for borderless photo printers such as the Canon SELPHY, which enlarge the
+picture slightly and crop 2–3 mm at each edge, so nothing on a card comes within 7 mm of
+its edge, and they print the JPEGs straight from a memory card, a USB stick or a phone.
+
+```sh
+uv run python scripts/render-manual.py --config config.toml --paper postcard --out previews/cards.pdf
+```
+
+Pages and cards are 1-bit at 300 dpi and the PDF has a fixed title and no dates, so the same
 inputs give the same bytes. `docs/manual/` holds the public copies, made from the default
 settings without the route cache; a test regenerates both and compares them byte for byte.
 After a change to the manual, the renderer or the synthetic scenes, regenerate them:

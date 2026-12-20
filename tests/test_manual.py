@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import importlib.util
 import re
 import string
@@ -17,9 +18,11 @@ from zurich_air.config import (
     Countdown,
     DaysConfig,
     DisplayConfig,
+    LocationConfig,
     ManualConfig,
     PersonalConfig,
     PersonalDay,
+    Place,
     RadarConfig,
     RoutesConfig,
     UpdateConfig,
@@ -27,6 +30,7 @@ from zurich_air.config import (
 )
 from zurich_air.data.airports import lookup
 from zurich_air.days.calendars import calendar_entries
+from zurich_air.processing.geo import distance_km
 from zurich_air.rendering import fit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -220,6 +224,23 @@ def test_callouts_are_numbered_and_apart(manual, title):
             figure.callouts, figure.scale, figure.size, figure.margin, radius
         )
         assert problems == []
+
+
+def test_places_off_the_default_map_are_left_out_of_the_examples(manual):
+    """A place on the radar of a display that stands elsewhere can lie off the default map
+    that the examples are drawn on: it is left out, and the manual still renders."""
+    home = LocationConfig(name="EASTVILLE", latitude=47.458, longitude=8.814)
+    near = Place("NEAR HILL", 47.42, 8.70)
+    far = Place("FAR HILL", 47.458, 9.41)
+    config = Config(location=home, radar=RadarConfig(places=(near, far)))
+    airport = config.airport
+    assert 15 < distance_km(airport.latitude, airport.longitude, home.latitude, home.longitude) < 25
+    assert distance_km(home.latitude, home.longitude, far.latitude, far.longitude) < 50
+    default = Config().location
+    assert distance_km(default.latitude, default.longitude, far.latitude, far.longitude) > 60
+    assert manual.frame_config(config, "en").radar.places == (near,)
+    pages = manual.render_pages(config, "en", (), START)
+    assert len(pages) == 6
 
 
 def test_the_example_shows_an_arrival_and_the_real_source(manual):
@@ -544,10 +565,12 @@ def test_bad_arguments_are_usage_errors(manual, argv, tmp_path, capsys):
     assert capsys.readouterr().err
 
 
+@pytest.mark.parametrize("paper", [[], ["--paper", "a4"]], ids=["default", "a4"])
 @pytest.mark.parametrize("language", ["en", "de"])
-def test_public_copies_are_up_to_date(manual, tmp_path, language):
+def test_public_copies_are_up_to_date(manual, tmp_path, language, paper):
     out = tmp_path / f"manual-{language}.pdf"
-    assert manual.main(["--language", language, "--no-route-cache", "--out", str(out)]) == 0
+    argv = [*paper, "--language", language, "--no-route-cache", "--out", str(out)]
+    assert manual.main(argv) == 0
     public = PUBLIC / f"zurich-air-manual-{language}.pdf"
     assert out.read_bytes() == public.read_bytes(), (
         f"{public.relative_to(ROOT)} is out of date: regenerate it with "
@@ -564,3 +587,170 @@ def test_public_copies_have_six_pages_a_title_and_no_dates(language):
     assert b"/CreationDate" not in data and b"/ModDate" not in data
     assert b"/Title" in data and b"zurich-air-manual" not in data  # not the file name
     assert len(data) < 1_500_000
+
+
+# --- the postcards ------------------------------------------------------------------------
+
+CARD_MM = (148, 100)
+MM_PER_PT = 25.4 / 72
+
+
+def postcard_configs() -> dict[str, Config]:
+    """The default settings, everything at once, more days than fit, and a surprise."""
+    secret = dataclasses.replace(
+        secret_config("ALEX", upcoming=False),
+        manual=ManualConfig(upcoming=False, contact="Ask Sam or Kim: 000 000 00 00, any time."),
+        routes=RoutesConfig(enabled=False),
+        update=UpdateConfig(quiet_hours=""),
+    )
+    return {
+        "defaults": Config(),
+        "busy": busy_config(),
+        "crowded": crowded_config(),
+        "secret": secret,
+    }
+
+
+def edge_bands(card: Image.Image, band: int) -> list[tuple[int, int, int, int]]:
+    w, h = card.size
+    return [(0, 0, w, band), (0, h - band, w, h), (0, 0, band, h), (w - band, 0, w, h)]
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_postcards_in_both_languages(manual, language):
+    config = Config()
+    cards = manual.render_cards(config, language, manual.airport_list(config, None), START)
+    assert manual.CARD_SIZE == (1748, 1181)  # 148 x 100 mm at 300 dpi, landscape
+    assert [card.size for card in cards] == [manual.CARD_SIZE] * 6  # no special days
+    assert {card.mode for card in cards} == {"1"}
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.parametrize("name", ["defaults", "busy", "crowded", "secret"])
+def test_nothing_on_a_card_comes_near_its_edge(manual, language, name):
+    """A borderless print crops 2-3 mm at each edge: the outer 7 mm stay white. A text that
+    does not fit would have raised Overflow."""
+    assert manual.CARD_MARGIN >= manual.CARD_SAFE >= 83
+    config = postcard_configs()[name]
+    cards = manual.render_cards(config, language, manual.airport_list(config, None), START)
+    assert len(cards) == (6 if name == "defaults" else 7)
+    for number, card in enumerate(cards, 1):
+        for band in edge_bands(card, manual.CARD_SAFE):
+            assert card.crop(band).convert("L").getextrema() == (255, 255), f"card {number}"
+
+
+def test_postcards_list_the_cached_airport_codes(manual, routes):
+    config = Config()
+    airports = manual.airport_list(config, routes)
+    assert len(manual.render_cards(config, "en", airports, START)) == 6  # JFK, LHR, PUJ
+
+
+def test_text_past_the_edge_of_a_card_is_an_overflow(manual):
+    card = manual.Page(manual.POSTCARD)
+    left, _, right, bottom = manual.POSTCARD.box
+    with pytest.raises(manual.Overflow):
+        card.paragraph(left, bottom - 80, 900, "a line too many " * 12)
+    with pytest.raises(manual.Overflow):
+        card.text(right - 40, 500, "too wide", manual.TEXT)
+    with pytest.raises(manual.Overflow):
+        card.stamp(Image.new("L", (20, 20), 0), 10, 500)
+    a4 = manual.Page()  # its footer sits below BOTTOM on purpose
+    a4.paragraph(manual.LEFT, manual.BOTTOM, 900, "a line too many " * 12)
+
+
+def test_a_card_that_overflows_is_named(manual, monkeypatch):
+    monkeypatch.setitem(manual.MANUAL_TEXT["en"], "card.power", "far too long " * 80)
+    with pytest.raises(manual.Overflow, match=r"card 6 \(everyday_card\)"):
+        manual.render_cards(Config(), "en", (), START)
+
+
+def test_card_type_is_legible(manual):
+    """Body text at least 9 pt, notes at least 7.5 pt, headings about 13 pt (1 pt is 4.17 px)."""
+    assert manual.TEXT >= 38 and manual.NOTE >= 31 and manual.CARD_KICKER >= 31
+    assert 50 <= manual.CARD_HEADING <= 58
+    assert manual.CARD_FRAME_SCALE == 2 and manual.CARD_STRIP_SCALE == 3
+
+
+def test_postcards_use_their_shorter_texts(manual):
+    a4 = manual.make_manual(Config(), "de", (), START)
+    card = manual.make_manual(Config(), "de", (), START, postcard=True)
+    assert len(card.t("stale")) < len(a4.t("stale"))
+    assert card.t("temperature") == a4.t("temperature")  # no card text of its own
+
+
+@pytest.mark.parametrize("title", ["", widest_title()])
+def test_card_callouts_are_numbered_and_apart(manual, title):
+    config = Config(display=DisplayConfig(title=title))
+    figure = manual.card_figure(config, manual.legend_scene(config))
+    assert [c.number for c in figure.callouts] == list(range(1, len(manual.CARD_LEGEND) + 1))
+    problems = manual.docs.callout_problems(
+        figure.callouts, figure.scale, figure.size, figure.margin, figure.style.radius
+    )
+    assert problems == []
+
+
+def test_the_special_days_card_only_with_special_days(manual):
+    def shown(config: Config) -> bool:
+        return manual.special_days_shown(manual.make_manual(config, "en", (), START, postcard=True))
+
+    assert not shown(Config())
+    assert not shown(Config(manual=ManualConfig(upcoming=False)))
+    assert shown(Config(days=DaysConfig(calendars=("seasons",))))
+    assert shown(secret_config("ALEX", upcoming=False))  # a surprise, but there are some
+    assert shown(secret_config("ALEX", upcoming=True))
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_upcoming_false_keeps_personal_texts_off_the_cards(manual, language, monkeypatch):
+    seen: list[str] = []
+    for name in ("header_strip", "header_label"):
+        original = getattr(manual, name)
+
+        def spy(config, greeting, original=original):
+            seen.append(greeting.text)
+            return original(config, greeting)
+
+        monkeypatch.setattr(manual, name, spy)
+    cards = {
+        text: manual.render_cards(secret_config(text, upcoming=False), language, (), START)
+        for text in ("ALEX", "ZED")
+    }
+    assert not any("ALEX" in t or "ZED" in t for t in seen)
+    assert [c.tobytes() for c in cards["ALEX"]] == [c.tobytes() for c in cards["ZED"]]
+    listed = manual.render_cards(secret_config("ALEX", upcoming=True), language, (), START)
+    assert listed[-1].tobytes() != cards["ALEX"][-1].tobytes()
+
+
+def render_postcards(manual, out: Path) -> None:
+    argv = ["--paper", "postcard", "--no-route-cache", "--language", "de", "--from",
+            START.isoformat(), "--out", str(out)]  # fmt: skip
+    assert manual.main(argv) == 0
+
+
+def test_postcards_as_a_pdf_and_a_jpeg_of_each(manual, tmp_path):
+    out = tmp_path / "cards.pdf"
+    (tmp_path / "cards-7.jpg").write_bytes(b"from an earlier run with seven cards")
+    render_postcards(manual, out)
+    data = out.read_bytes()
+    assert data.startswith(b"%PDF-") and b"/CreationDate" not in data
+    boxes = re.findall(rb"/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)\s*\]", data)
+    assert len(boxes) == 6
+    for width, height in boxes:  # about 419.5 x 283.5 pt
+        assert abs(float(width) * MM_PER_PT - CARD_MM[0]) < 0.1
+        assert abs(float(height) * MM_PER_PT - CARD_MM[1]) < 0.1
+    jpegs = sorted(tmp_path.glob("cards-*.jpg"))
+    assert [p.name for p in jpegs] == [f"cards-{n}.jpg" for n in range(1, 7)]  # no stale 7
+    for path in jpegs:
+        with Image.open(path) as image:
+            assert (image.format, image.mode, image.size) == ("JPEG", "RGB", manual.CARD_SIZE)
+            assert tuple(round(v) for v in image.info["dpi"]) == (300, 300)
+
+
+def test_postcards_are_reproducible(manual, tmp_path):
+    first, second = tmp_path / "1" / "cards.pdf", tmp_path / "2" / "cards.pdf"
+    render_postcards(manual, first)
+    render_postcards(manual, second)
+    files = sorted(p.name for p in first.parent.iterdir())
+    assert files == sorted(p.name for p in second.parent.iterdir())
+    for name in files:
+        assert (first.parent / name).read_bytes() == (second.parent / name).read_bytes(), name

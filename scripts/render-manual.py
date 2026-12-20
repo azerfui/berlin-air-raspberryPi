@@ -1,7 +1,8 @@
 """Write the user manual: a six-page A4 PDF for whoever lives with the display.
 
     uv run python scripts/render-manual.py [--config config.toml] [--language en|de]
-        [--out previews/manual.pdf] [--from YYYY-MM-DD] [--no-route-cache]
+        [--paper a4|postcard] [--out previews/manual.pdf] [--from YYYY-MM-DD]
+        [--no-route-cache]
 
 It explains the screen to someone who has never seen a radar: a cover, the screen with
 numbered callouts, its numbers and symbols, the airport codes seen most often, everyday
@@ -21,6 +22,13 @@ public copies in docs/manual/ come from the default settings without the route c
         --out docs/manual/zurich-air-manual-en.pdf
 
 and the same with ``de``.
+
+With ``--paper postcard`` it writes the postcard edition instead, for a borderless photo
+printer: six or seven landscape cards of 148 x 100 mm (default
+previews/manual-postcard.pdf), one topic each, with shorter texts in the same type, and
+each card as a JPEG beside the PDF (<stem>-1.jpg, ...) for printers that print from a
+memory card or a phone. Nothing comes nearer the edge than 7 mm, which such a printer may
+crop; a text that does not fit its card is an error, not a quiet loss.
 """
 
 from __future__ import annotations
@@ -44,7 +52,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from zurich_air import i18n
 from zurich_air.cli import preview_scene
-from zurich_air.config import LANGUAGES, Config, ConfigError, load_config
+from zurich_air.config import LANGUAGES, Config, ConfigError, in_radar_range, load_config
 from zurich_air.data import airports as airport_data
 from zurich_air.data import synthetic
 from zurich_air.data.aircraft import Aircraft
@@ -58,6 +66,7 @@ from zurich_air.processing.geo import M_PER_FT
 from zurich_air.processing.route_check import VerifiedRoute
 from zurich_air.rendering import fit, formatting
 from zurich_air.rendering import layout as screen
+from zurich_air.rendering.flight_list import row_baselines
 from zurich_air.rendering.fonts import cap_height, draw_text, font, text_width
 from zurich_air.rendering.header import draw_header
 from zurich_air.rendering.layout import Layout
@@ -132,6 +141,45 @@ CALLOUTS = docs.CalloutStyle(
 )  # fmt: skip
 SOURCE_LABEL = "ADSB.FI"  # what the live display names in the footer
 PDF_TITLE = {"en": "Zurich Air: User manual", "de": "Zurich Air: Bedienungsanleitung"}
+
+
+@dataclass(frozen=True)
+class Paper:
+    """A sheet at 300 dpi: its size and the box its content keeps inside, in pixels."""
+
+    size: tuple[int, int]
+    box: tuple[int, int, int, int]  # left, top, right, bottom (exclusive)
+    strict: bool = False  # text or ink outside the box is an Overflow, not a quiet mistake
+
+    @property
+    def left(self) -> int:
+        return self.box[0]
+
+    @property
+    def right(self) -> int:
+        return self.box[2]
+
+    @property
+    def width(self) -> int:
+        return self.box[2] - self.box[0]
+
+
+class Overflow(ValueError):
+    """Content that runs out of the box of a strict sheet, such as a text too long for its card."""
+
+
+A4 = Paper(PAGE_SIZE, (LEFT, TOP, PAGE_SIZE[0] - RIGHT, BOTTOM))  # the footer sits below BOTTOM
+
+# The postcard edition: landscape cards of 148 x 100 mm for a borderless photo printer, which
+# enlarges the picture a little and crops 2-3 mm at each edge.
+CARD_SIZE = (1748, 1181)
+CARD_SAFE = 83  # 7 mm: nothing may come nearer the edge than this
+CARD_MARGIN = 94  # 8 mm: where the content of a card starts
+POSTCARD = Paper(
+    CARD_SIZE,
+    (CARD_MARGIN, CARD_MARGIN, CARD_SIZE[0] - CARD_MARGIN, CARD_SIZE[1] - CARD_MARGIN),
+    strict=True,
+)
 
 # --- the words --------------------------------------------------------------------------------
 
@@ -387,6 +435,87 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
             "looks like this:"
         ),
         "sample.countdown": "12 DAYS TO THE PARTY",
+        # The postcards: a "card." text stands in for the text of the same key without it
+        "card.cover.2": (
+            "It looks after itself: no buttons, nothing to set. Plug it in, and it updates "
+            "{every}, a little less often at night."
+        ),
+        "card.cover.2.always": (
+            "It looks after itself: no buttons, nothing to set. Plug it in, and it updates "
+            "{every}, day and night."
+        ),
+        "card.title": "**Title**, or a greeting",
+        "card.clock": "**Clock**: the last update",
+        "card.centre": "**{place}**, the centre",
+        "card.rings": "**Rings** every {ring}",
+        "card.airport": "**{code}**, the airport",
+        "card.aircraft": "**An aircraft**, pointing the way it flies",
+        "card.trail": "**Trail**: where it has been",
+        "card.number": "**Number**: its row in the list",
+        "card.list": "**The list**: the five most worth a look",
+        "card.footer": "**Airport line**: runways and weather",
+        "card.next": "The next two cards explain the list and the airport line.",
+        "card.p3": "Rows and symbols",
+        "card.callsign": "**Call sign**: {airline_code} for {airline}, {flight} the flight number.",
+        "card.altitude.aviation": "**Altitude**, about {metres}: <down> descending, <up> climbing.",
+        "card.altitude.metric": "**Altitude** in metres: <down> descending, <up> climbing.",
+        "card.level": (
+            "From {transition} up, a **flight level** in hundreds of feet: `{level}` is "
+            "{level_feet}."
+        ),
+        "card.type": "**Airline and type.** <star> marks a rare or very large aircraft.",
+        "card.phase": "No route known: `ARR` is landing at {city}, `DEP` has just taken off.",
+        "card.arrow": "Otherwise an arrow: the way it flies, here {direction}.",
+        "card.p3.airport": "The airport line",
+        "card.landing": (
+            "Aircraft are **landing** on runway {runway}: it points to {degrees}, roughly "
+            "{direction}."
+        ),
+        "card.wind.aviation": (
+            "The **wind** blows from {degrees}, the {direction}, at {speed}\u00a0knots (about "
+            "{kmh}\u00a0km/h), gusts up to {gust}."
+        ),
+        "card.wind.metric": (
+            "The **wind** blows from {degrees}, the {direction}, at {speed}\u00a0km/h, gusts up "
+            "to {gust}\u00a0km/h."
+        ),
+        "card.qnh": (
+            "The **air pressure** in hectopascals: 1030 and more means settled weather, below "
+            "1000 unsettled."
+        ),
+        "card.p4.intro": (
+            "The three letters of a route are an airport's code, as on a luggage tag."
+        ),
+        "card.power": (
+            "Leave it plugged in, day and night. It updates {every}; from {quiet_from} to "
+            "{quiet_to} only every {quiet_every}."
+        ),
+        "card.power.always": "Leave it plugged in, day and night. It updates {every}.",
+        "card.stale": "No data for {stale}. It keeps trying by itself.",
+        "card.waiting": "After {hide} without data the map is cleared.",
+        "card.empty": "Nothing is flying nearby: quite normal at night.",
+        "card.stuck": (
+            "If the clock stands still for half an hour by day: unplug it, wait ten seconds, "
+            "plug it back in."
+        ),
+        "card.wifi": (
+            "It knows only its own Wi-Fi. New router or password? Ask whoever set it up."
+        ),
+        "card.privacy.head": "Data and privacy",
+        "card.privacy": (
+            "From volunteers' ADS-B receivers, the airport and the airlines. No camera, "
+            "microphone or account."
+        ),
+        "card.symbols": (
+            "On the map: a **helicopter**; **other aircraft** as an arrowhead, or a dot when "
+            "the direction is unknown."
+        ),
+        "card.privacy.no_routes": (
+            "From volunteers' ADS-B receivers and the airport. No camera, microphone or account."
+        ),
+        "card.calendars.on": "Switched on: {calendars}.",
+        "card.p6.intro": "On some days the title makes way for a greeting with a small picture.",
+        "and": "and",
     },
     "de": {
         "manual": "Bedienungsanleitung",
@@ -634,6 +763,84 @@ MANUAL_TEXT: dict[str, dict[str, str]] = {
             "so aus:"
         ),
         "sample.countdown": "12 TAGE BIS ZUM FEST",
+        "card.cover.2": (
+            "Er läuft von selbst: keine Knöpfe, nichts einzustellen. Einstecken genügt; er "
+            "aktualisiert sich {every}, nachts etwas seltener."
+        ),
+        "card.cover.2.always": (
+            "Er läuft von selbst: keine Knöpfe, nichts einzustellen. Einstecken genügt; er "
+            "aktualisiert sich {every}, Tag und Nacht."
+        ),
+        "card.title": "**Titel** oder ein Gruss",
+        "card.clock": "**Uhr**: Stand der Daten",
+        "card.centre": "**{place}**, die Mitte",
+        "card.rings": "**Ringe** alle {ring}",
+        "card.airport": "**{code}**, der Flughafen",
+        "card.aircraft": "**Ein Flugzeug**, es zeigt in seine Flugrichtung",
+        "card.trail": "**Spur**: wo es gerade war",
+        "card.number": "**Nummer**: seine Zeile in der Liste",
+        "card.list": "**Die Liste**: die fünf interessantesten",
+        "card.footer": "**Flughafenzeile**: Pisten und Wetter",
+        "card.next": "Die nächsten zwei Karten erklären die Liste und die Flughafenzeile.",
+        "card.p3": "Zeilen und Zeichen",
+        "card.callsign": "**Rufzeichen**: {airline_code} für {airline}, {flight} die Flugnummer.",
+        "card.altitude.aviation": "**Höhe**, etwa {metres}: <down> sinkend, <up> steigend.",
+        "card.altitude.metric": "**Höhe** in Metern: <down> sinkend, <up> steigend.",
+        "card.level": (
+            "Ab {transition} eine **Flugfläche**, englisch flight level, in Hunderten von "
+            "Fuss: `{level}` sind {level_feet}."
+        ),
+        "card.type": "**Fluggesellschaft und Typ.** <star> heisst selten oder sehr gross.",
+        "card.phase": "Ohne bekannte Route: `ARR` landet in {city}, `DEP` ist eben gestartet.",
+        "card.arrow": "Sonst ein Pfeil: die Flugrichtung, hier {direction}.",
+        "card.p3.airport": "Die Flughafenzeile",
+        "card.landing": (
+            "Flugzeuge **landen** auf Piste {runway}: Sie zeigt auf {degrees}, etwa nach "
+            "{direction}."
+        ),
+        "card.wind.aviation": (
+            "Der **Wind** kommt aus {degrees}, von {direction}, mit {speed}\u00a0Knoten (etwa "
+            "{kmh}\u00a0km/h), Böen bis {gust}."
+        ),
+        "card.wind.metric": (
+            "Der **Wind** kommt aus {degrees}, von {direction}, mit {speed}\u00a0km/h, Böen bis "
+            "{gust}\u00a0km/h."
+        ),
+        "card.qnh": (
+            "Der **Luftdruck** in Hektopascal: ab 1030 meist beständiges Wetter, unter 1000 "
+            "eher wechselhaftes."
+        ),
+        "card.p4.intro": "Die Buchstaben einer Route sind Flughafen-Codes, wie am Gepäckanhänger.",
+        "card.power": (
+            "Eingesteckt lassen, Tag und Nacht. Es aktualisiert sich {every}, von {quiet_from} "
+            "bis {quiet_to} nur alle {quiet_every}."
+        ),
+        "card.power.always": "Eingesteckt lassen, Tag und Nacht. Es aktualisiert sich {every}.",
+        "card.stale": "Seit {stale} keine Daten. Es probiert weiter.",
+        "card.waiting": "Nach {hide} ohne Daten wird die Karte geleert.",
+        "card.empty": "In der Nähe fliegt nichts: nachts ganz normal.",
+        "card.stuck": (
+            "Steht die Uhr tagsüber eine halbe Stunde still: Stecker ziehen, zehn Sekunden "
+            "warten, wieder einstecken."
+        ),
+        "card.wifi": (
+            "Es kennt nur sein WLAN. Neuer Router oder Passwort? Frag, wer es eingerichtet hat."
+        ),
+        "card.privacy.head": "Daten und Privatsphäre",
+        "card.privacy": (
+            "Von Freiwilligen (ADS-B), vom Flughafen, von Fluggesellschaften. Ohne Kamera, "
+            "Mikrofon und Konto."
+        ),
+        "card.privacy.no_routes": (
+            "Von Freiwilligen (ADS-B) und vom Flughafen. Ohne Kamera, Mikrofon und Konto."
+        ),
+        "card.symbols": (
+            "Auf der Karte: ein **Helikopter**; **andere Flugzeuge** als Pfeilspitze, oder als "
+            "Punkt bei unbekannter Richtung."
+        ),
+        "card.calendars.on": "Eingeschaltet: {calendars}.",
+        "card.p6.intro": "An manchen Tagen weicht der Titel einem Gruss mit einem kleinen Bild.",
+        "and": "und",
     },
 }
 
@@ -657,13 +864,14 @@ PROSE_NAMES = {"Zurich": "Zürich"}
 
 # Frequent destinations from Zürich Airport, for when no routes are cached: European
 # capitals and hubs, and the long-haul flights of Swiss, Edelweiss and the Gulf airlines.
+# Roughly the most flown first, so that a shorter list (the postcard's) keeps those.
 FIXED_DESTINATIONS = (
-    "EHAM", "ESSA", "LGAV", "OMAA", "LEBL", "LYBE", "EDDB", "VTBS", "KBOS", "VABB",
-    "EBBR", "LHBP", "LFPG", "EKCH", "VIDP", "OTHH", "EIDW", "EDDL", "OMDB", "KEWR",
-    "LIRF", "EDDF", "SBGR", "LSGG", "EDDH", "VHHH", "KIAD", "LTFM", "FAOR", "KJFK",
-    "KLAX", "EGLC", "EGLL", "LPPT", "LEMD", "EGCC", "KMIA", "VRMM", "EDDM", "LFMN",
-    "RJAA", "LPPR", "KORD", "ENGM", "LEPA", "LKPR", "BKPR", "MDPC", "KSFO", "WSSS",
-    "LLBG", "LOWW", "EPWA", "CYUL",
+    "EGLL", "EHAM", "EDDB", "LOWW", "LFPG", "EDDH", "EDDF", "EDDM", "EDDL", "LEBL",
+    "LEMD", "LPPT", "EKCH", "EBBR", "LIRF", "LEPA", "LGAV", "LKPR", "ESSA", "ENGM",
+    "EPWA", "LHBP", "LTFM", "EGLC", "EGCC", "EIDW", "LSGG", "LFMN", "LPPR", "LYBE",
+    "BKPR", "LLBG", "OMDB", "OTHH", "OMAA", "KJFK", "KEWR", "KORD", "KBOS", "KIAD",
+    "KMIA", "KLAX", "KSFO", "CYUL", "WSSS", "VTBS", "VHHH", "RJAA", "VIDP", "VABB",
+    "SBGR", "FAOR", "VRMM", "MDPC",
 )  # fmt: skip
 AIRPORT_COLUMNS = 3
 AIRPORT_SLOTS = 54  # 18 rows of three
@@ -916,8 +1124,11 @@ def coming_days(config: Config, start: date) -> list[Coming]:
 
 def frame_config(config: Config, language: str) -> Config:
     """What the example screens are drawn with: the configured title, units and radar on
-    the default Zürich setup (the synthetic traffic flies there), in *language*."""
+    the default Zürich setup (the synthetic traffic flies there), in *language*. Places on
+    the radar that would lie off the default map are left out."""
     defaults = Config()
+    radar = config.radar
+    places = tuple(p for p in radar.places if in_radar_range(p, defaults.location, radar.range_km))
     return dataclasses.replace(
         defaults,
         location=dataclasses.replace(defaults.location, name=config.location.name),
@@ -927,7 +1138,7 @@ def frame_config(config: Config, language: str) -> Config:
             altitude_units=config.display.altitude_units,
             language=language,
         ),
-        radar=config.radar,
+        radar=dataclasses.replace(radar, places=places),
     )
 
 
@@ -1052,6 +1263,7 @@ class Figure:
     margin: tuple[int, int, int, int]
     parts: tuple[tuple[int, int, int, int], ...]  # screen boxes to outline: l, t, r, b
     scale: int = FRAME_SCALE
+    style: docs.CalloutStyle = CALLOUTS
 
     @property
     def size(self) -> tuple[int, int]:
@@ -1069,7 +1281,7 @@ class Figure:
             half = self.scale / 2
             draw.rectangle((x0 - half - 5, y0 - half - 5, x1 - half + 4, y1 - half + 4),
                            outline=BLACK, width=2)  # fmt: skip
-        docs.draw_callouts(canvas, self.callouts, self.scale, self.margin, CALLOUTS)
+        docs.draw_callouts(canvas, self.callouts, self.scale, self.margin, self.style)
         return canvas.convert("L")
 
 
@@ -1312,11 +1524,21 @@ def text_lines(
 
 
 class Page:
-    """One A4 page, drawn in greys and saved in black and white."""
+    """One page (A4, or a postcard), drawn in greys and saved in black and white."""
 
-    def __init__(self) -> None:
-        self.image = Image.new("L", PAGE_SIZE, 255)
+    def __init__(self, paper: Paper = A4) -> None:
+        self.paper = paper
+        self.image = Image.new("L", paper.size, 255)
         self.draw = ImageDraw.Draw(self.image)
+
+    def _inside(self, box: tuple[float, float, float, float], what: str) -> None:
+        """Raise Overflow if *box* (left, top, right, bottom) leaves a strict paper's box."""
+        left, top, right, bottom = self.paper.box
+        if self.paper.strict and not (
+            box[0] >= left and box[1] >= top and box[2] <= right and box[3] <= bottom
+        ):
+            shown = ", ".join(str(round(v)) for v in box)
+            raise Overflow(f"{what} runs into the margin ({shown}; content box {self.paper.box})")
 
     def text(self, x: float, baseline: float, text: str, size: int, *, bold: bool = False,
              tracking: float = 0, align: str = "left") -> float:  # fmt: skip
@@ -1327,6 +1549,9 @@ class Page:
         width = (sum(widths) - tracking if tracking else fnt.getlength(text)) + 2 * stroke
         if align == "right":
             x -= width
+        if self.paper.strict and text.strip():
+            _, top, _, bottom = fnt.getbbox(text, anchor="ls", stroke_width=stroke)
+            self._inside((x, baseline + top, x + width, baseline + bottom), repr(text))
         if not tracking:
             self.draw.text((x + stroke, baseline), text, font=fnt, fill=0, anchor="ls",
                            stroke_width=stroke, stroke_fill=0)  # fmt: skip
@@ -1362,6 +1587,8 @@ class Page:
     def stamp(self, image: Image.Image, x: int, y: int) -> None:
         """The dark pixels of *image* (mode "L" or "1") with its top left at (x, y)."""
         ink = image.convert("L").point(lambda v: 255 - v)
+        if self.paper.strict and (box := ink.getbbox()) is not None:
+            self._inside((x + box[0], y + box[1], x + box[2], y + box[3]), "a picture")
         self.image.paste(0, (x, y), ink)
 
     def label(self, label: Label, x: int, baseline: float, scale: int = LABEL_SCALE) -> int:
@@ -1370,23 +1597,33 @@ class Page:
         self.stamp(image, x, round(baseline - label.baseline * scale))
         return image.width
 
-    def rule(self, y: int, x0: int = LEFT, x1: int = PAGE_SIZE[0] - RIGHT, width: int = 3) -> None:
+    def rule(self, y: int, x0: int | None = None, x1: int | None = None, width: int = 3) -> None:
+        """A rule across the content box, or from *x0* to *x1*."""
+        x0 = self.paper.left if x0 is None else x0
+        x1 = self.paper.right if x1 is None else x1
         self.draw.rectangle((x0, y, x1 - 1, y + width - 1), fill=0)
 
-    def disc(self, number: int, centre: tuple[float, float]) -> None:
+    def disc(self, number: int, centre: tuple[float, float], style: docs.CalloutStyle = CALLOUTS
+             ) -> None:  # fmt: skip
         """A callout number, as in the figures."""
-        r = CALLOUTS.radius
+        r = style.radius
         size = (math.ceil(2 * r) + 8,) * 2
         overlay = docs.Overlay(size)
         mid = (size[0] / 2, size[1] / 2)
-        overlay.circle(mid, r, WHITE, BLACK, CALLOUTS.ring)
-        overlay.text((mid[0], mid[1] + CALLOUTS.nudge), str(number), CALLOUTS.text, BLACK)
+        overlay.circle(mid, r, WHITE, BLACK, style.ring)
+        overlay.text((mid[0], mid[1] + style.nudge), str(number), style.text, BLACK)
         canvas = Image.new("RGB", size, WHITE)
         overlay.paste_onto(canvas)
         self.stamp(canvas.convert("L"), round(centre[0] - mid[0]), round(centre[1] - mid[1]))
 
     def finish(self) -> Image.Image:
-        return self.image.convert("1", dither=Image.Dither.NONE)
+        """The page in black and white; on a strict paper, checked for ink in the margin."""
+        image = self.image.convert("1", dither=Image.Dither.NONE)
+        if self.paper.strict:
+            box = image.convert("L").point(lambda v: 255 - v).getbbox()
+            if box is not None:
+                self._inside(box, "ink")
+        return image
 
 
 # --- the manual -------------------------------------------------------------------------------
@@ -1402,6 +1639,7 @@ class Manual:
     scene: Scene
     start: date
     airports: tuple[Airport, ...]
+    postcard: bool = False  # the postcard edition, with its shorter texts
 
     @functools.cached_property
     def values(self) -> dict[str, str]:
@@ -1437,8 +1675,18 @@ class Manual:
         }
 
     def t(self, key: str, **values: object) -> str:
-        """The text *key* in the manual's language, its fields filled in."""
-        return MANUAL_TEXT[self.language][key].format_map({**self.values, **values})
+        """The text *key* in the manual's language, its fields filled in; on the postcards,
+        its shorter "card." version where there is one."""
+        texts = MANUAL_TEXT[self.language]
+        if self.postcard and f"card.{key}" in texts:
+            key = f"card.{key}"
+        return texts[key].format_map({**self.values, **values})
+
+    def listing(self, items: Sequence[str]) -> str:
+        """*items* as prose lists them: "a", "a and b", "a, b and c"."""
+        if len(items) < 2:
+            return "".join(items)
+        return f"{', '.join(items[:-1])} {self.t('and')} {items[-1]}"
 
     def day(self, when: date, *, year: bool = True) -> str:
         month = MONTHS[self.language][when.month - 1]
@@ -1537,15 +1785,9 @@ def cover_page(manual: Manual) -> Page:
     # The screen in its frame, as it will hang on the wall.
     shot = enlarge(Renderer(manual.frame).render(manual.scene), COVER_SCALE)
     frame, mat = 40, 72
-    outer = (shot.width + 2 * (frame + mat), shot.height + 2 * (frame + mat))
+    outer = _framed_size(shot, frame, mat)
     x0, y0 = LEFT + (WIDTH - outer[0]) // 2, round(y + 90)
-    page.draw.rectangle((x0, y0, x0 + outer[0] - 1, y0 + outer[1] - 1), fill=0)
-    inner = (x0 + frame, y0 + frame, x0 + outer[0] - frame - 1, y0 + outer[1] - frame - 1)
-    page.draw.rectangle(inner, fill=255)
-    sx, sy = x0 + frame + mat, y0 + frame + mat
-    page.draw.rectangle((sx - 8, sy - 8, sx + shot.width + 7, sy + shot.height + 7), outline=0,
-                        width=2)  # fmt: skip
-    page.stamp(shot, sx, sy)
+    _framed(page, shot, x0, y0, frame, mat)
 
     y = y0 + outer[1] + 100
     column, gutter = (WIDTH - 100) / 2, 100
@@ -1565,6 +1807,22 @@ def cover_page(manual: Manual) -> Page:
         y += pitch
     page.text(LEFT, FOOTER_BASELINE, manual.t("invented"), NOTE)
     return page
+
+
+def _framed_size(shot: Image.Image, frame: int, mat: int) -> tuple[int, int]:
+    return shot.width + 2 * (frame + mat), shot.height + 2 * (frame + mat)
+
+
+def _framed(page: Page, shot: Image.Image, x0: int, y0: int, frame: int, mat: int) -> None:
+    """*shot* in a black *frame* with a white *mat*, its outer top left at (x0, y0)."""
+    outer = _framed_size(shot, frame, mat)
+    page.draw.rectangle((x0, y0, x0 + outer[0] - 1, y0 + outer[1] - 1), fill=0)
+    inner = (x0 + frame, y0 + frame, x0 + outer[0] - frame - 1, y0 + outer[1] - frame - 1)
+    page.draw.rectangle(inner, fill=255)
+    sx, sy = x0 + frame + mat, y0 + frame + mat
+    page.draw.rectangle((sx - 8, sy - 8, sx + shot.width + 7, sy + shot.height + 7), outline=0,
+                        width=2)  # fmt: skip
+    page.stamp(shot, sx, sy)
 
 
 # --- page 2: the screen at a glance -----------------------------------------------------------
@@ -1607,49 +1865,51 @@ SYMBOL_SCALE = 6  # the radar's symbols, on their own
 
 
 def _row(page: Page, y: float, label: Label | None, markup: str, scale: int = LABEL_SCALE,
-         gap: float = ROW_GAP) -> float:  # fmt: skip
-    """A screen label and what it means, side by side; returns the y below."""
+         gap: float = ROW_GAP, *, column: int = LABEL_COLUMN,
+         leading: int = TEXT_LEADING) -> float:  # fmt: skip
+    """A screen label and what it means, side by side (the label in a *column* of its own);
+    returns the y below."""
+    left, width = page.paper.left, page.paper.width
     baseline = y + _cap(TEXT)
-    bottom = page.paragraph(LEFT + LABEL_COLUMN, y, WIDTH - LABEL_COLUMN, markup)
+    bottom = page.paragraph(left + column, y, width - column, markup, TEXT, leading)
     if label is not None:
-        page.label(label, LEFT, baseline, scale)
+        page.label(label, left, baseline, scale)
         label_bottom = baseline + (label.image.height - label.baseline) * scale
         bottom = max(bottom, label_bottom - _cap(TEXT) + 16)
     return bottom + gap
 
 
-def symbols_page(manual: Manual) -> Page:
-    page = Page()
+def list_rows(manual: Manual) -> list[tuple[Label, str, bool]]:
+    """The rows "In the list" explains: each screen label, what it means, and whether the
+    next row follows closely (as the three routes do)."""
     lang, units = manual.language, manual.frame.display.altitude_units
-    y = _header(page, manual.t("p3"), manual.t("p3.intro"))
-    scene = manual.scene
-    featured = {a.label: a for a in scene.featured}
+    featured = {a.label: a for a in manual.scene.featured}
     uae, edw, saz = featured["UAE87"], featured["EDW24"], featured["SAZ3"]
-
-    y = _heading(page, y, manual.t("p3.list"))
+    rows = []
     callsign = uae.callsign or uae.label
-    y = _row(page, y, screen_text(uae.label, screen.CALLSIGN, bold=True), manual.t(
+    rows.append((screen_text(uae.label, screen.CALLSIGN, bold=True), manual.t(
         "callsign", airline_code=callsign[:3], airline=operator_name(callsign) or "",
         flight=callsign[3:],
-    ))  # fmt: skip
+    ), False))  # fmt: skip
     altitude = formatting.altitude(uae.altitude_ft, units) or ""
     shown_ft = round(uae.altitude_ft or 0, -2)  # as the screen rounds it
     metres = f"{manual.number(round(shown_ft * M_PER_FT, -1))}\u00a0m"
     trend = formatting.vertical_trend(uae.vertical_rate_fpm)
     climbing = None if trend not in ("climb", "descend") else trend == "climb"
-    y = _row(page, y, altitude_label(altitude, climbing),
-             manual.t(f"altitude.{units}", altitude=altitude, metres=metres))  # fmt: skip
+    rows.append((altitude_label(altitude, climbing),
+                 manual.t(f"altitude.{units}", altitude=altitude, metres=metres),
+                 False))  # fmt: skip
     if units == "aviation":
         level = formatting.altitude(edw.altitude_ft, units) or ""
         feet = round(edw.altitude_ft or 0, -2)
         unit = "feet" if lang == "en" else "Fuss"
         transition = f"{manual.number(formatting.TRANSITION_ALTITUDE_FT)}\u00a0{unit}"
-        y = _row(page, y, altitude_label(level, True), manual.t(
+        rows.append((altitude_label(level, True), manual.t(
             "level", level=level, transition=transition,
             level_feet=f"{manual.number(feet)}\u00a0{unit}",
             level_metres=f"{manual.number(round(feet * M_PER_FT / 50) * 50)}\u00a0m",
-        ))  # fmt: skip
-    y = _row(page, y, described_label(formatting.description(uae), True), manual.t("type"))
+        ), False))  # fmt: skip
+    rows.append((described_label(formatting.description(uae), True), manual.t("type"), False))
 
     for kind, origin, destination in (
         ("arrival", "OMDB", "LSZH"),
@@ -1657,42 +1917,60 @@ def symbols_page(manual: Manual) -> Page:
         ("overflight", "EGLL", "LTFM"),
     ):
         label = formatting.route_label(VerifiedRoute(origin, destination, kind))
-        y = _row(page, y, screen_text(label, tracking=screen.TRACKING),
-                 manual.t(kind, origin=manual.city(origin),
-                          destination=manual.city(destination)), gap=8)  # fmt: skip
-    y += ROW_GAP - 8
+        rows.append((screen_text(label, tracking=screen.TRACKING),
+                     manual.t(kind, origin=manual.city(origin),
+                              destination=manual.city(destination)),
+                     kind != "overflight"))  # fmt: skip
     phases = stack([screen_text("ARR", tracking=screen.TRACKING),
                     screen_text("DEP", tracking=screen.TRACKING)], 3)  # fmt: skip
-    y = _row(page, y, phases, manual.t("phase"))
+    rows.append((phases, manual.t("phase"), False))
     assert saz.track_deg is not None
-    y = _row(page, y, arrow_label(saz.track_deg),
-             manual.t("arrow", direction=manual.compass(saz.track_deg)))  # fmt: skip
-    note = manual.t("routes.note")
-    y = page.paragraph(LEFT + LABEL_COLUMN, y - 4, WIDTH - LABEL_COLUMN, note, NOTE,
-                       NOTE_LEADING) + ROW_GAP  # fmt: skip
+    rows.append((arrow_label(saz.track_deg),
+                 manual.t("arrow", direction=manual.compass(saz.track_deg)), False))  # fmt: skip
+    return rows
 
-    y = _heading(page, y + 16, manual.t("p3.airport"))
-    weather, use = scene.weather, scene.runways
+
+def airport_line_rows(manual: Manual) -> list[tuple[Label, str]]:
+    """The parts of the airport line, each with what it means."""
+    units = manual.frame.display.altitude_units
+    weather, use = manual.scene.weather, manual.scene.runways
     assert weather is not None and use is not None and weather.wind_dir_deg is not None
+    rows = []
     for key, prefix, runway in (
         ("landing", "LDG", use.arrivals[0]),
         ("taking_off", "DEP", use.departures[0]),
     ):
         degrees = int(runway[:2]) * 10
-        y = _row(page, y, screen_text(f"{prefix} {runway}", tracking=screen.TRACKING),
-                 manual.t(key, runway=runway, degrees=f"{degrees}°",
-                          direction=manual.compass(degrees)))  # fmt: skip
+        rows.append((screen_text(f"{prefix} {runway}", tracking=screen.TRACKING),
+                     manual.t(key, runway=runway, degrees=f"{degrees}°",
+                              direction=manual.compass(degrees))))  # fmt: skip
     factor = formatting.KMH_PER_KT if units == "metric" else 1
-    y = _row(page, y, screen_text(formatting.wind(weather, units) or "",
-                                  tracking=screen.TRACKING), manual.t(
+    rows.append((screen_text(formatting.wind(weather, units) or "",
+                             tracking=screen.TRACKING), manual.t(
         f"wind.{units}", degrees=f"{weather.wind_dir_deg}°",
         direction=manual.compass(weather.wind_dir_deg),
         speed=round(weather.wind_speed_kt * factor), gust=round((weather.gust_kt or 0) * factor),
         kmh=round(weather.wind_speed_kt * formatting.KMH_PER_KT),
-    ))  # fmt: skip
+    )))  # fmt: skip
     for part, key in ((formatting.temperature(weather), "temperature"),
                       (formatting.qnh(weather), "qnh")):  # fmt: skip
-        y = _row(page, y, screen_text(part or "", tracking=screen.TRACKING), manual.t(key))
+        rows.append((screen_text(part or "", tracking=screen.TRACKING), manual.t(key)))
+    return rows
+
+
+def symbols_page(manual: Manual) -> Page:
+    page = Page()
+    y = _header(page, manual.t("p3"), manual.t("p3.intro"))
+    y = _heading(page, y, manual.t("p3.list"))
+    for label, markup, close in list_rows(manual):
+        y = _row(page, y, label, markup, gap=8 if close else ROW_GAP)
+    note = manual.t("routes.note")
+    y = page.paragraph(LEFT + LABEL_COLUMN, y - 4, WIDTH - LABEL_COLUMN, note, NOTE,
+                       NOTE_LEADING) + ROW_GAP  # fmt: skip
+
+    y = _heading(page, y + 16, manual.t("p3.airport"))
+    for label, markup in airport_line_rows(manual):
+        y = _row(page, y, label, markup)
 
     y = _heading(page, y + 16, manual.t("p3.map"))
     _map_tiles(page, manual, y)
@@ -1779,18 +2057,50 @@ SIDE_COLUMN = 520
 
 
 def _side(page: Page, y: float, head: str | Label, markup: str, gap: float = 40,
-          scale: int = LABEL_SCALE) -> float:  # fmt: skip
-    """A block with its head (words, or a screen label at *scale*) in the left column."""
+          scale: int = LABEL_SCALE, *, column: int = SIDE_COLUMN, leading: int = TEXT_LEADING,
+          literal: bool = False) -> float:  # fmt: skip
+    """A block with its head (words, or a screen label at *scale*) in the left *column*;
+    returns the y below the taller of the two."""
+    left, width = page.paper.left, page.paper.width
+    bottom = y
     if isinstance(head, Label):
-        page.label(head, LEFT, y + _cap(TEXT), scale)
+        page.label(head, left, y + _cap(TEXT), scale)
     else:
-        page.paragraph(LEFT, y, SIDE_COLUMN - 50, f"**{head}**")
-    return page.paragraph(LEFT + SIDE_COLUMN, y, WIDTH - SIDE_COLUMN, markup) + gap
+        bottom = page.paragraph(left, y, column - 50, f"**{head}**", TEXT, leading)
+    text = page.paragraph(left + column, y, width - column, markup, TEXT, leading, literal=literal)
+    return max(bottom, text) + gap
+
+
+def messages(manual: Manual, column: int) -> tuple[list[tuple[Label, str]], int]:
+    """The three messages the screen can show, each with the key of what it means, and the
+    scale that fits the widest in a *column*."""
+    since = synthetic.TIMESTAMP - timedelta(minutes=11)  # as the stale scene on page 2
+    clock = formatting.clock(since, manual.frame.location.timezone)
+    found = [
+        (screen_text(i18n.text(word, manual.language, time=clock), bold=True,
+                     tracking=screen.TRACKING), key)
+        for word, key in (("no_data_since", "stale"), ("waiting_for_data", "waiting"),
+                          ("no_aircraft", "empty"))
+    ]  # fmt: skip
+    widest = max(label.image.width for label, _ in found)
+    return found, LABEL_SCALE if widest * LABEL_SCALE <= column - 40 else SMALL_LABEL_SCALE
+
+
+def _boxed(page: Page, y: float, head: str, markup: str, *, pad: int, column: int,
+           leading: int, line: int) -> int:  # fmt: skip
+    """*head* and *markup* side by side in a box *pad* inside its *line*; returns its bottom."""
+    left, right = page.paper.left, page.paper.right
+    page.paragraph(left + pad, y + pad, column - pad - 40, f"**{head}**", TEXT, leading)
+    end = page.paragraph(left + column, y + pad, page.paper.width - column - pad, markup, TEXT,
+                         leading)  # fmt: skip
+    bottom = round(end - leading + _cap(TEXT) + 12 + pad)
+    page.draw.rectangle((left, round(y), right - 1, bottom), outline=0, width=line)
+    return bottom
 
 
 def everyday_page(manual: Manual) -> Page:
     page = Page()
-    config, lang = manual.config, manual.language
+    config = manual.config
     y = _header(page, manual.t("p5"), manual.t("p5.intro"))
 
     y = _heading(page, y, manual.t("p5.setup"))
@@ -1802,25 +2112,13 @@ def everyday_page(manual: Manual) -> Page:
     y = _side(page, y, manual.t("rhythm.head"), rhythm)
 
     y = _heading(page, y + 20, manual.t("p5.messages"))
-    since = synthetic.TIMESTAMP - timedelta(minutes=11)  # as the stale scene on page 2
-    clock = formatting.clock(since, manual.frame.location.timezone)
-    messages = [
-        (screen_text(i18n.text(word, lang, time=clock), bold=True, tracking=screen.TRACKING), key)
-        for word, key in (("no_data_since", "stale"), ("waiting_for_data", "waiting"),
-                          ("no_aircraft", "empty"))
-    ]  # fmt: skip
-    widest = max(label.image.width for label, _ in messages)
-    scale = LABEL_SCALE if widest * LABEL_SCALE <= SIDE_COLUMN - 40 else SMALL_LABEL_SCALE
-    for label, key in messages:
+    found, scale = messages(manual, SIDE_COLUMN)
+    for label, key in found:
         y = _side(page, y, label, manual.t(key), scale=scale)
 
     # The one rule, in a box.
-    pad, top = 44, y + 4
-    page.paragraph(LEFT + pad, top + pad, SIDE_COLUMN - pad - 40, f"**{manual.t('stuck.head')}**")
-    end = page.paragraph(LEFT + SIDE_COLUMN, top + pad, WIDTH - SIDE_COLUMN - pad,
-                         manual.t("stuck"))  # fmt: skip
-    bottom = round(end - TEXT_LEADING + _cap(TEXT) + 12 + pad)
-    page.draw.rectangle((LEFT, round(top), PAGE_SIZE[0] - RIGHT - 1, bottom), outline=0, width=6)
+    bottom = _boxed(page, y + 4, manual.t("stuck.head"), manual.t("stuck"), pad=44,
+                    column=SIDE_COLUMN, leading=TEXT_LEADING, line=6)  # fmt: skip
     y = bottom + 70
 
     y = _heading(page, y, manual.t("p5.know"))
@@ -1848,27 +2146,38 @@ def header_strip(config: Config, greeting: Greeting) -> Image.Image:
     return image
 
 
-def _strip(page: Page, image: Image.Image, y: float) -> float:
-    """A strip of screen, enlarged and outlined, from *y*; returns the y below."""
-    big = enlarge(image, COVER_SCALE)
-    x = LEFT + (WIDTH - big.width) // 2
+def _strip(page: Page, image: Image.Image, y: float, scale: int = COVER_SCALE) -> float:
+    """A strip of screen, enlarged, centred and outlined, from *y*; returns the y below."""
+    big = enlarge(image, scale)
+    x = page.paper.left + (page.paper.width - big.width) // 2
     page.stamp(big, x, round(y))
     page.draw.rectangle((x - 14, round(y) - 14, x + big.width + 13, round(y) + big.height + 1),
                         outline=0, width=2)  # fmt: skip
     return y + big.height
 
 
+def _coming(manual: Manual) -> tuple[list[Coming], bool]:
+    """The coming personal days and countdowns, and whether they are kept secret: a gift,
+    whose personal texts are printed nowhere."""
+    coming = coming_days(manual.config, manual.start)
+    return coming, bool(coming) and not manual.config.manual.upcoming
+
+
+def _example(manual: Manual, coming: Sequence[Coming], secret: bool) -> tuple[Greeting, date]:
+    """The greeting shown as an example, and its day: the first coming one, unless they are
+    secret or there are none; then Christmas Eve."""
+    if coming and not secret:
+        return Greeting(coming[0].text, coming[0].icon), coming[0].first
+    when = synthetic.TIMESTAMP.date()  # 24 December
+    return next(g for d, g in calendar_days("swiss", when.year, manual.frame) if d == when), when
+
+
 def special_days_page(manual: Manual) -> Page:
     page = Page()
     config = manual.config
     y = _header(page, manual.t("p6"), manual.t("p6.intro"))
-    coming = coming_days(config, manual.start)
-    secret = bool(coming) and not config.manual.upcoming  # a gift: no personal text is printed
-    if coming and not secret:
-        example, when = Greeting(coming[0].text, coming[0].icon), coming[0].first
-    else:
-        when = synthetic.TIMESTAMP.date()  # 24 December
-        example = next(g for d, g in calendar_days("swiss", when.year, manual.frame) if d == when)
+    coming, secret = _coming(manual)
+    example, when = _example(manual, coming, secret)
     y = page.paragraph(LEFT, y, WIDTH, manual.t("p6.example", day=manual.day(when, year=False)))
     y = _strip(page, header_strip(manual.frame, example), y + 30) + 110
 
@@ -1896,30 +2205,350 @@ def special_days_page(manual: Manual) -> Page:
     else:
         y = page.paragraph(LEFT, y, WIDTH, manual.t("coming.from", day=manual.day(manual.start)),
                            NOTE, NOTE_LEADING) + 24  # fmt: skip
-        for i, entry in enumerate(coming):
-            last = entry.last
-            when = manual.day(entry.first) if last is None else manual.span(entry.first, last)
-            lines = len(text_lines(f"**{when}**", TEXT, SIDE_COLUMN - 40))
-            height = max(lines * TEXT_LEADING, 56 + (NOTE_LEADING if entry.last else 0)) + 40
-            room = TEXT_LEADING if i < len(coming) - 1 else 0  # for the "and n more" line
-            if y + height + room > BOTTOM:
-                page.text(LEFT + SIDE_COLUMN, y + _cap(TEXT),
-                          manual.t("more", more=len(coming) - i), TEXT)  # fmt: skip
-                break
-            label = header_label(manual.frame, Greeting(entry.text, entry.icon))
-            baseline = y + _cap(TEXT)
-            page.paragraph(LEFT, y, SIDE_COLUMN - 40, f"**{when}**")
-            page.label(label, LEFT + SIDE_COLUMN, baseline, SMALL_LABEL_SCALE)
-            if entry.last is not None:
-                page.text(LEFT + SIDE_COLUMN, baseline + 58, manual.t("countdown"), NOTE)
-            y += height
+        _coming_list(page, manual, coming, y, column=SIDE_COLUMN, leading=TEXT_LEADING,
+                     note_leading=NOTE_LEADING)  # fmt: skip
     _footer(page, manual, 6)
     return page
+
+
+def _coming_list(page: Page, manual: Manual, coming: Sequence[Coming], y: float, *, column: int,
+                 leading: int, note_leading: int, gap: int = 40) -> int:  # fmt: skip
+    """The coming days from *y* down, each date with its greeting in a *column* of its own,
+    and "and n more" for those that do not fit above the bottom of the page's box; returns
+    how many are listed."""
+    left, bottom = page.paper.left, page.paper.box[3]
+    for i, entry in enumerate(coming):
+        last = entry.last
+        when = manual.day(entry.first) if last is None else manual.span(entry.first, last)
+        lines = len(text_lines(f"**{when}**", TEXT, column - 40))
+        height = max(lines * leading, 56 + (note_leading if entry.last else 0)) + gap
+        room = leading if i < len(coming) - 1 else 0  # for the "and n more" line
+        if y + height + room > bottom:
+            page.text(left + column, y + _cap(TEXT),
+                      manual.t("more", more=len(coming) - i), TEXT)  # fmt: skip
+            return i
+        label = header_label(manual.frame, Greeting(entry.text, entry.icon))
+        baseline = y + _cap(TEXT)
+        page.paragraph(left, y, column - 40, f"**{when}**", TEXT, leading)
+        page.label(label, left + column, baseline, SMALL_LABEL_SCALE)
+        if entry.last is not None:
+            page.text(left + column, baseline + 58, manual.t("countdown"), NOTE)
+        y += height
+    return len(coming)
+
+
+# --- the postcards ----------------------------------------------------------------------------
+
+# The same type as the A4 pages (TEXT and NOTE), set a little tighter, with smaller headings.
+CARD_KICKER = 32  # 7.7 pt
+CARD_HEADING = 54  # 13 pt
+CARD_TITLE = 104  # the cover's, made smaller only if it must
+CARD_LEAD, CARD_LEAD_LEADING = 46, 60
+CARD_LEADING = 52  # for TEXT
+CARD_NOTE_LEADING = 42  # for NOTE
+CARD_GAP = 22  # between the blocks of a card
+CARD_FRAME_SCALE = 2  # the screen 68 mm wide: crisp pixels, room for the callouts
+CARD_STRIP_SCALE = 3  # strips of screen, across the card
+CARD_FRAME_MARGIN = (68, 64, 68, 64)  # left, top, right, bottom
+CARD_CALLOUTS = docs.CalloutStyle(
+    radius=23, text=32, nudge=1.2, dot=4.5, halo=3.5, line=2.5, ring=3,
+    ink=BLACK, paper=WHITE, page=WHITE,
+)  # fmt: skip
+CARD_LABEL_COLUMN = 430  # px for the screen labels, left of their explanations
+CARD_SIDE_COLUMN = 470  # for the heads of everyday use, and the messages
+CARD_STRIP_ROWS = (269, 295)  # screen rows of the airport line: its rule and its words
+CARD_CODE = 44  # airport codes
+CARD_AIRPORT_COLUMNS = 3
+
+# The callouts of the screen card: the number each has on the A4 page, with its text, in
+# the card's order. The list and the airport line have cards of their own.
+CARD_LEGEND = (
+    (1, "card.title"), (2, "card.clock"), (6, "card.centre"), (5, "card.rings"),
+    (7, "card.airport"), (8, "card.aircraft"), (9, "card.trail"), (10, "card.number"),
+    (11, "card.list"), (14, "card.footer"),
+)  # fmt: skip
+
+
+def _card_header(page: Page, title: str, number: int, total: int) -> float:
+    """The kicker, with the card's number at its end, and *title*; returns where the card's
+    content starts."""
+    left, top, right, _ = page.paper.box
+    baseline = top + _cap(CARD_KICKER) + 6  # room for the slash and the bold outline
+    page.text(left, baseline, "ZURICH AIR", CARD_KICKER, bold=True, tracking=KICKER_TRACKING)
+    page.text(right, baseline, f"{number} / {total}", CARD_KICKER, bold=True, align="right")
+    baseline += 30 + _cap(CARD_HEADING)
+    page.text(left, baseline, title, CARD_HEADING, bold=True)
+    return baseline + 44
+
+
+def cover_card(manual: Manual, number: int, total: int) -> Page:
+    """The title and the screen as it hangs on the wall, with what it is in a few words."""
+    page = Page(POSTCARD)
+    left, top, right, bottom = POSTCARD.box
+    baseline = top + _cap(CARD_KICKER) + 6  # room for the slash and the bold outline
+    page.text(left, baseline, "ZURICH AIR", CARD_KICKER, bold=True, tracking=KICKER_TRACKING)
+    page.text(left, baseline + 46, manual.t("manual").upper(), CARD_KICKER,
+              tracking=KICKER_TRACKING)  # fmt: skip
+    title = fit.title_text(manual.frame)
+    size = CARD_TITLE
+    while _font(size).getlength(title) + 2 * _stroke(size) > POSTCARD.width and size > 60:
+        size -= 2
+    page.text(left, baseline + 46 + 66 + _cap(size), title, size, bold=True)
+
+    shot = enlarge(Renderer(manual.frame).render(manual.scene), CARD_FRAME_SCALE)
+    frame, mat = 20, 34
+    outer = _framed_size(shot, frame, mat)
+    x0, y0 = right - outer[0], bottom - outer[1]
+    _framed(page, shot, x0, y0, frame, mat)
+
+    column = x0 - 64 - left
+    y = page.paragraph(left, y0, column, manual.t("cover.lead"), CARD_LEAD, CARD_LEAD_LEADING)
+    cover = "cover.2" if manual.config.update.quiet else "cover.2.always"
+    page.paragraph(left, y + 26, column, manual.t(cover), TEXT, CARD_LEADING)
+    note = manual.t("invented")
+    lines = len(text_lines(note, NOTE, column))
+    last = bottom - 10  # the last baseline, its descenders inside the box
+    page.paragraph(left, last - (lines - 1) * CARD_NOTE_LEADING - _cap(NOTE), column, note,
+                   NOTE, CARD_NOTE_LEADING)  # fmt: skip
+    return page
+
+
+def card_figure(config: Config, scene: Scene) -> Figure:
+    """The screen card's picture: the frame at CARD_FRAME_SCALE with the callouts of
+    CARD_LEGEND, the list's as a bracket along all its rows."""
+    lay = Layout.for_size(config.display.width, config.display.height)
+    a4 = {c.number: c for c in legend_callouts(config, scene)}
+    baselines = row_baselines(lay.flight_list, len(scene.featured))
+    first = baselines[0] - cap_height(font(screen.CALLSIGN, bold=True))
+    last = baselines[-1] + screen.LINE_GAP  # the second line of the last row
+    a4[11] = Callout(11, "right", ((lay.width - 5, (first + last) / 2),), bracket=(first, last))
+    callouts = tuple(
+        dataclasses.replace(a4[old], number=new) for new, (old, _) in enumerate(CARD_LEGEND, 1)
+    )
+    frame = Renderer(config).render(scene)
+    return Figure(frame, callouts, CARD_FRAME_MARGIN, ((0, 0, frame.width, frame.height),),
+                  CARD_FRAME_SCALE, CARD_CALLOUTS)  # fmt: skip
+
+
+def screen_card(manual: Manual, number: int, total: int) -> Page:
+    """The screen with numbered callouts, and what each number is."""
+    page = Page(POSTCARD)
+    y = _card_header(page, manual.t("p2"), number, total)
+    figure = card_figure(manual.frame, manual.scene)
+    picture = figure.render()
+    style, (ml, mt, mr, _) = figure.style, figure.margin
+    # The numbers in the left margin line up with the text, those at the top with the legend.
+    x = POSTCARD.left - round(ml / 2 - style.radius)
+    page.stamp(picture, x, round(y - (mt / 2 - style.radius)))
+    left = x + picture.width - round(mr / 2 - style.radius) + 40
+    width = POSTCARD.right - left
+    indent = round(2 * style.radius) + 20
+    for n, (_, key) in enumerate(CARD_LEGEND, 1):
+        page.disc(n, (left + style.radius, y + _cap(TEXT) / 2), style)
+        y = page.paragraph(left + indent, y, width - indent, manual.t(key), TEXT,
+                           CARD_LEADING) + 12  # fmt: skip
+    # Below the picture, at the foot of the card: where the list and the airport line are.
+    note, x = manual.t("card.next"), x + ml - 6
+    lines = len(text_lines(note, NOTE, left - 40 - x))
+    last = POSTCARD.box[3] - 10  # the last baseline, its descenders inside the box
+    page.paragraph(x, last - (lines - 1) * CARD_NOTE_LEADING - _cap(NOTE), left - 40 - x, note,
+                   NOTE, CARD_NOTE_LEADING)  # fmt: skip
+    return page
+
+
+def rows_card(manual: Manual, number: int, total: int) -> Page:
+    """The list, row by row: each part of a row as the screen shows it, and what it means."""
+    page = Page(POSTCARD)
+    y = _card_header(page, manual.t("p3"), number, total) + 16  # the call sign is taller
+    for label, markup, close in list_rows(manual):
+        y = _row(page, y, label, markup, gap=6 if close else CARD_GAP - 4, column=CARD_LABEL_COLUMN,
+                 leading=CARD_LEADING)  # fmt: skip
+    _row(page, y, map_symbols(), manual.t("card.symbols"), LABEL_SCALE,
+         column=CARD_LABEL_COLUMN, leading=CARD_LEADING)  # fmt: skip
+    return page
+
+
+def map_symbols() -> Label:
+    """A helicopter, another aircraft and one whose direction is unknown, as the radar draws
+    them, side by side; the baseline is level with their middle."""
+    image = Image.new("1", (62, 24), 1)
+    for symbol, x in (
+        (helicopter(screen.FEATURED_LENGTH, 225), 12),
+        (sprite(DART, screen.OTHER_LENGTH, 45), 40),
+        (sprite(_SQUARE, 4, 0), 56),
+    ):
+        symbol.stamp(image, x, image.height // 2, halo=False)
+    return Label(image, 16)
+
+
+def airport_line_card(manual: Manual, number: int, total: int) -> Page:
+    """The airport line across the card, its parts explained, and the aircraft overhead."""
+    page = Page(POSTCARD)
+    y = _card_header(page, manual.t("p3.airport"), number, total)
+    renderer, width = Renderer(manual.frame), manual.frame.display.width
+
+    def strip(scene: Scene) -> Image.Image:
+        return renderer.render(scene).crop((0, CARD_STRIP_ROWS[0], width, CARD_STRIP_ROWS[1]))
+
+    y = _strip(page, strip(manual.scene), y + 14, CARD_STRIP_SCALE) + 44
+    for label, markup in airport_line_rows(manual):
+        y = _row(page, y, label, markup, gap=CARD_GAP - 6, column=CARD_LABEL_COLUMN,
+                 leading=CARD_LEADING)  # fmt: skip
+    y = page.paragraph(POSTCARD.left, y + 22, POSTCARD.width, manual.t("16"), TEXT, CARD_LEADING)
+    _strip(page, strip(overhead_scene(manual.scene)), y + 10, CARD_STRIP_SCALE)
+    return page
+
+
+def codes_card(manual: Manual, number: int, total: int) -> Page:
+    """As many of the airport codes as fit legibly, in three columns, sorted by code."""
+    page = Page(POSTCARD)
+    left, _, right, bottom = POSTCARD.box
+    y = _card_header(page, manual.t("p4"), number, total)
+    y = page.paragraph(left, y, POSTCARD.width, manual.t("p4.intro"), TEXT, CARD_LEADING) + 20
+    source = bottom - 10 - _cap(NOTE)  # the cap line of the source, at the foot of the card
+    rows = int((source - 24 - y) // CARD_LEADING)
+    column = POSTCARD.width / CARD_AIRPORT_COLUMNS
+    codes = [airport.display_code for airport in manual.airports] or ["WWW"]
+    widest = max(_font(CARD_CODE).getlength(code) for code in codes) + 2 * _stroke(CARD_CODE)
+    city_x = round(widest) + 22  # the cities line up beside the widest code
+    chosen = []
+    for airport in manual.airports:  # most often seen first
+        _, city, _ = airport_rows([airport], manual.language)[0]
+        if len(chosen) < rows * CARD_AIRPORT_COLUMNS and (
+            city_x + _font(TEXT).getlength(printable(city)) <= column - 24
+        ):
+            chosen.append(airport)
+    entries = airport_rows(chosen, manual.language)
+    per_column = max(1, math.ceil(len(entries) / CARD_AIRPORT_COLUMNS))
+    space = _font(TEXT).getlength(" ")
+    for i, (code, city, name) in enumerate(entries):
+        x = left + (i // per_column) * column
+        baseline = y + (i % per_column) * CARD_LEADING + _cap(TEXT)
+        page.text(x, baseline, code, CARD_CODE, bold=True)
+        end = x + city_x + page.text(x + city_x, baseline, city, TEXT) + space
+        room = (x + column - 24 if i // per_column < CARD_AIRPORT_COLUMNS - 1 else right) - end
+        if name and _font(NOTE).getlength(printable(name)) <= room:
+            page.text(end, baseline, name, NOTE)
+    page.paragraph(left, source, POSTCARD.width, manual.t("p4.source"), NOTE, CARD_NOTE_LEADING)
+    return page
+
+
+def everyday_card(manual: Manual, number: int, total: int) -> Page:
+    """Power (day and night), the messages, the one rule, Wi-Fi, data and whom to ask."""
+    page = Page(POSTCARD)
+    config = manual.config
+    y = _card_header(page, manual.t("p5"), number, total)
+
+    def side(y: float, head: str | Label, markup: str, scale: int = LABEL_SCALE,
+             literal: bool = False) -> float:  # fmt: skip
+        return _side(page, y, head, markup, CARD_GAP - 4, scale, column=CARD_SIDE_COLUMN,
+                     leading=CARD_LEADING, literal=literal)  # fmt: skip
+
+    y = side(y, manual.t("power.head"), manual.t("power" if config.update.quiet else
+                                                 "power.always"))  # fmt: skip
+    found, scale = messages(manual, CARD_SIDE_COLUMN)
+    for label, key in found:
+        y = side(y, label, manual.t(key), scale)
+    y = _boxed(page, y, manual.t("stuck.head"), manual.t("stuck"), pad=24,
+               column=CARD_SIDE_COLUMN, leading=CARD_LEADING, line=5) + CARD_GAP + 10  # fmt: skip
+    y = side(y, manual.t("wifi.head"), manual.t("wifi"))
+    privacy = "privacy" if config.routes.enabled else "privacy.no_routes"
+    y = side(y, manual.t("privacy.head"), manual.t(privacy))
+    contact = config.manual.contact.strip()
+    if contact:  # the configured words as they are, not read as markup
+        side(y, manual.t("contact.head"), contact, literal=True)
+    return page
+
+
+def special_days_shown(manual: Manual) -> bool:
+    """Whether the postcards have a card of special days: with a calendar switched on, or
+    with days of one's own in the coming year (listed, or kept a surprise)."""
+    return bool(manual.config.days.calendars) or bool(_coming(manual)[0])
+
+
+def days_card(manual: Manual, number: int, total: int) -> Page:
+    """A greeting as an example, the calendars switched on, and the coming days (or that they
+    are a surprise). The example makes way when the coming days need its room."""
+    page, complete = _days_card(manual, number, total, example=True)
+    return page if complete else _days_card(manual, number, total, example=False)[0]
+
+
+def _days_card(manual: Manual, number: int, total: int, *, example: bool) -> tuple[Page, bool]:
+    """The card of special days, with or without the *example*, and whether it lists all
+    the coming days."""
+    page = Page(POSTCARD)
+    left, width = POSTCARD.left, POSTCARD.width
+    y = _card_header(page, manual.t("p6"), number, total)
+    coming, secret = _coming(manual)
+    greeting, when = _example(manual, coming, secret)
+    intro = manual.t("p6.intro")
+    if example:
+        intro += f" {manual.t('p6.example', day=manual.day(when, year=False))}"
+    y = page.paragraph(left, y, width, intro, TEXT, CARD_LEADING)
+    if example:
+        y = _strip(page, header_strip(manual.frame, greeting), y + 18, CARD_STRIP_SCALE) + 44
+    else:
+        y += CARD_GAP
+    enabled = set(manual.config.days.calendars)
+    names = [f"**{manual.t(n + '.head')}**" for n in ("swiss", "zurich", "seasons", "aviation")
+             if n in enabled]  # fmt: skip
+    if names:
+        on = manual.t("card.calendars.on", calendars=manual.listing(names))
+        y = page.paragraph(left, y, width, on, TEXT, CARD_LEADING) + CARD_GAP
+    if secret:
+        page.paragraph(left, y, width, manual.t("surprise"), TEXT, CARD_LEADING)
+    elif coming:
+        baseline = y + _cap(TEXT)
+        head = page.text(left, baseline, manual.t("coming"), TEXT, bold=True)
+        page.text(left + head + 30, baseline, manual.t("coming.from", day=manual.day(manual.start)),
+                  NOTE)  # fmt: skip
+        listed = _coming_list(page, manual, coming, y + CARD_LEADING + 30,
+                              column=CARD_SIDE_COLUMN + 100, leading=CARD_LEADING,
+                              note_leading=CARD_NOTE_LEADING, gap=32)  # fmt: skip
+        return page, listed == len(coming)
+    return page, True
+
+
+CARDS = (cover_card, screen_card, rows_card, airport_line_card, codes_card, everyday_card,
+         days_card)  # fmt: skip
+
+
+def render_cards(
+    config: Config, language: str, airports: Sequence[Airport], start: date
+) -> list[Image.Image]:
+    """The postcards, 1-bit at 300 dpi; the card of special days only when there are some.
+    Raises Overflow if a text does not fit its card."""
+    manual = make_manual(config, language, airports, start, postcard=True)
+    makers = [m for m in CARDS if m is not days_card or special_days_shown(manual)]
+    cards = []
+    for n, make in enumerate(makers, 1):
+        try:
+            cards.append(make(manual, n, len(makers)).finish())
+        except Overflow as exc:
+            raise Overflow(f"card {n} ({make.__name__}): {exc}") from None
+    return cards
+
+
+def save_jpegs(cards: Sequence[Image.Image], pdf: Path) -> list[Path]:
+    """Each card as <stem>-1.jpg, -2.jpg, ... beside *pdf*, in RGB at 300 dpi, for photo
+    printers that print from a memory card, a USB stick or a phone; older numbers beyond
+    the last card are removed, so that no stale card is printed."""
+    paths = []
+    for n, card in enumerate(cards, 1):
+        path = pdf.with_name(f"{pdf.stem}-{n}.jpg")
+        card.convert("RGB").save(path, "JPEG", quality=95, dpi=(DPI, DPI))
+        paths.append(path)
+    n = len(cards) + 1
+    while (stale := pdf.with_name(f"{pdf.stem}-{n}.jpg")).exists():
+        stale.unlink()
+        n += 1
+    return paths
 
 
 # --- main -------------------------------------------------------------------------------------
 
 PAGES = (cover_page, screen_page, symbols_page, airports_page, everyday_page, special_days_page)
+PAPERS = ("a4", "postcard")
 
 
 def render_pages(
@@ -1931,14 +2560,17 @@ def render_pages(
     return [make(manual).finish() for make in PAGES]
 
 
-def make_manual(config: Config, language: str, airports: Sequence[Airport], start: date) -> Manual:
-    """What the pages of *config*'s manual in *language* are made from."""
+def make_manual(config: Config, language: str, airports: Sequence[Airport], start: date, *,
+                postcard: bool = False) -> Manual:  # fmt: skip
+    """What the pages (or with *postcard*, the cards) of *config*'s manual in *language* are
+    made from."""
     frame = frame_config(config, language)
-    return Manual(config, frame, language, legend_scene(frame), start, tuple(airports))
+    return Manual(config, frame, language, legend_scene(frame), start, tuple(airports), postcard)
 
 
 def save_pdf(pages: Sequence[Image.Image], out: Path, language: str) -> None:
-    """*pages* as a PDF with a fixed title and no dates, so that it is reproducible."""
+    """*pages* as a PDF with a fixed title and no dates, so that it is reproducible; each
+    page is as large as its image at 300 dpi."""
     out.parent.mkdir(parents=True, exist_ok=True)
     pages[0].save(
         out, "PDF", resolution=DPI, save_all=True, append_images=list(pages[1:]),
@@ -1957,8 +2589,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--config", type=Path, help="settings file (default: the built-in ones)")
     parser.add_argument("--language", choices=LANGUAGES, help="default: display.language")
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT,
-                        help="PDF to write (default: previews/manual.pdf)")  # fmt: skip
+    parser.add_argument("--paper", choices=PAPERS, default="a4",
+                        help="A4 pages, or 148 x 100 mm postcards and a JPEG of each")  # fmt: skip
+    parser.add_argument("--out", type=Path,
+                        help="PDF to write (default: previews/manual.pdf, or "
+                             "previews/manual-postcard.pdf)")  # fmt: skip
     parser.add_argument("--from", dest="start", type=_date,
                         help="first day of the next twelve months (default: today)")  # fmt: skip
     parser.add_argument("--no-route-cache", action="store_true",
@@ -1971,9 +2606,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     language = args.language or config.display.language
     start = args.start or date.today()  # the only clock the manual reads
     routes_dir = None if args.no_route_cache else Path(config.routes.cache_dir)
-    pages = render_pages(config, language, airport_list(config, routes_dir), start)
-    save_pdf(pages, args.out, language)
-    print(args.out)
+    airports = airport_list(config, routes_dir)
+    if args.paper == "a4":
+        out = args.out or DEFAULT_OUT
+        save_pdf(render_pages(config, language, airports, start), out, language)
+        print(out)
+        return 0
+    out = args.out or DEFAULT_OUT.with_name("manual-postcard.pdf")
+    try:
+        cards = render_cards(config, language, airports, start)
+    except Overflow as exc:
+        parser.exit(1, f"{parser.prog}: a card overflows: {exc}\n")
+    save_pdf(cards, out, language)
+    print(out)
+    for path in save_jpegs(cards, out):
+        print(path)
     return 0
 
 
