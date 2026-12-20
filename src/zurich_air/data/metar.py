@@ -13,11 +13,12 @@ Like the traffic parser, :func:`parse_metar_json` coerces every field defensivel
 value becomes ``None`` and never raises.
 
 Zürich issues a METAR at :20 and :50, available two to six minutes later, so
-:class:`MetarSource` asks at most every ``interval_s`` (10 minutes) and treats an
-observation older than ``max_age_s`` (90 minutes) as unavailable. The service allows 100
-requests a minute. Its data comes from the US National Weather Service and is in the
-public domain; using it implies no endorsement by the NWS. Only the standard library is
-used.
+:class:`MetarSource` asks at most every ``interval_s`` (10 minutes), retries sooner after a
+failure with a back-off (``retry_s``, doubling up to ``interval_s``; HTTP 429 waits the
+full interval) and treats an observation older than ``max_age_s`` (90 minutes) as
+unavailable. The service allows 100 requests a minute. Its data comes from the US
+National Weather Service and is in the public domain; using it implies no endorsement by
+the NWS. Only the standard library is used.
 """
 
 from __future__ import annotations
@@ -116,8 +117,10 @@ class MetarSource:
 
     :meth:`fetch` makes one request and returns ``None`` on any failure, logging a single
     warning line. :meth:`weather` is the policy the app uses: it fetches at most every
-    ``interval_s`` (failed attempts count too), keeps the newest observation and hides it
-    once it is older than ``max_age_s``.
+    ``interval_s``, keeps the newest observation and hides it once it is older than
+    ``max_age_s``. After a failed request the next try is due sooner, after
+    ``min(interval_s, retry_s * 2 ** (consecutive_failures - 1))``; a rate limit (HTTP 429)
+    waits the full ``interval_s``.
     """
 
     def __init__(
@@ -125,6 +128,7 @@ class MetarSource:
         station: str = "LSZH",
         *,
         interval_s: float = 600.0,
+        retry_s: float = 60.0,
         max_age_s: float = 5400.0,
         timeout_s: float = 10.0,
         url_template: str = METAR_URL,
@@ -134,6 +138,7 @@ class MetarSource:
     ) -> None:
         self.station = station.strip().upper()
         self.interval_s = interval_s
+        self.retry_s = retry_s
         self.max_age_s = max_age_s
         self.timeout_s = timeout_s
         self.url = url_template.format(station=quote(self.station))
@@ -141,18 +146,20 @@ class MetarSource:
         self._clock = clock
         self._wall_clock = wall_clock
         self._last_attempt: float | None = None
+        self._delay_s = interval_s  # wait after the last attempt before the next one
         self.latest: Weather | None = None  # newest observation received, however old
         self.failures = 0  # failed requests since start
+        self.consecutive_failures = 0  # failed requests since the last success
         self.last_error: str | None = None  # why the last request failed; None if it worked
 
     def __repr__(self) -> str:
         return f"MetarSource({self.station!r})"
 
     def due(self) -> bool:
-        """True when ``interval_s`` has passed since the last request (or there was none)."""
+        """True when the wait after the last request has passed (or there was none)."""
         if self._last_attempt is None:
             return True
-        return self._clock() - self._last_attempt >= self.interval_s
+        return self._clock() - self._last_attempt >= self._delay_s
 
     def fetch(self) -> Weather | None:
         """Request the current observation now; ``None`` on any failure."""
@@ -167,12 +174,14 @@ class MetarSource:
                 raise ValueError("response too large")
             weather = parse_metar_json(json.loads(body) if body.strip() else [], self.station)
         except urllib.error.HTTPError as exc:
-            return self._failed(f"HTTP {exc.code}")
+            return self._failed(f"HTTP {exc.code}", rate_limited=exc.code == 429)
         except (OSError, http.client.HTTPException, ValueError) as exc:
             return self._failed(failure_reason(exc))
         if weather is None:
             return self._failed("no usable observation")
         self.last_error = None
+        self.consecutive_failures = 0
+        self._delay_s = self.interval_s
         if self.latest is None or weather.observed_at >= self.latest.observed_at:
             self.latest = weather
         log.debug("metar %s: %s", self.station, weather.raw)
@@ -191,10 +200,16 @@ class MetarSource:
         now = self._wall_clock() if now is None else now
         return self.latest if self.latest.age_s(now) <= self.max_age_s else None
 
-    def _failed(self, reason: str) -> None:
+    def _failed(self, reason: str, *, rate_limited: bool = False) -> None:
         self.failures += 1
+        self.consecutive_failures += 1
         self.last_error = reason
-        log.warning("metar %s: %s; next try in %.0f s", self.station, reason, self.interval_s)
+        if rate_limited:
+            self._delay_s = self.interval_s
+        else:
+            backoff = self.retry_s * 2 ** (self.consecutive_failures - 1)
+            self._delay_s = min(self.interval_s, backoff)
+        log.warning("metar %s: %s; next try in %.0f s", self.station, reason, self._delay_s)
         return None
 
 

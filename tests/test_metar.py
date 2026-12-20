@@ -231,16 +231,67 @@ def test_weather_fetches_at_most_every_interval():
     assert len(opener.requests) == 2
 
 
-def test_failure_keeps_previous_observation_and_waits_too():
+def test_failure_keeps_previous_observation_and_retries_after_backoff():
     clock = Clock()
-    opener = FakeOpener(FakeResponse(body("normal")), http_error(500))
+    opener = FakeOpener(FakeResponse(body("normal")), http_error(500), FakeResponse(body("normal")))
     src = source(opener, clock, now=datetime(2026, 11, 26, 7, 40, tzinfo=UTC))
     first = src.weather()
     clock.t += 600
     assert src.weather() == first  # request failed, still fresh enough
-    clock.t += 300
-    assert src.weather() == first  # no retry before the interval
+    clock.t += 59
+    assert src.weather() == first  # no retry before the back-off
     assert len(opener.requests) == 2
+    clock.t += 1
+    assert src.weather() == first
+    assert len(opener.requests) == 3
+
+
+def test_failures_back_off_up_to_the_interval_and_success_resets():
+    clock = Clock()
+    failures = [http_error(500) for _ in range(7)]
+    opener = FakeOpener(*failures, FakeResponse(body("normal")), http_error(500))
+    src = source(opener, clock)
+    assert src.weather() is None  # nothing received, nothing shown
+    for delay in (60, 120, 240, 480, 600, 600):
+        count = len(opener.requests)
+        clock.t += delay - 1
+        assert not src.due()
+        clock.t += 1
+        assert src.due()
+        src.weather()
+        assert len(opener.requests) == count + 1
+    assert src.consecutive_failures == 7
+    assert src.failures == 7
+    clock.t += 600
+    assert src.weather() is not None  # success
+    assert src.consecutive_failures == 0
+    assert src.failures == 7
+    clock.t += 599
+    assert not src.due()
+    clock.t += 1
+    assert src.due()
+    src.fetch()  # a new failure starts the back-off over
+    clock.t += 59
+    assert not src.due()
+    clock.t += 1
+    assert src.due()
+
+
+def test_rate_limit_waits_the_full_interval():
+    clock = Clock()
+    src = source(FakeOpener(http_error(429)), clock)
+    assert src.fetch() is None
+    clock.t += 599
+    assert not src.due()
+    clock.t += 1
+    assert src.due()
+
+
+def test_warning_shows_the_real_delay(caplog):
+    src = source(FakeOpener(http_error(500)))
+    with caplog.at_level(logging.WARNING, logger="zurich_air.data.metar"):
+        src.fetch()
+    assert "next try in 60 s" in caplog.records[0].getMessage()
 
 
 def test_stale_observation_is_unavailable():
