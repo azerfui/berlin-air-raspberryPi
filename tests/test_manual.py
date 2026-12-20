@@ -17,9 +17,11 @@ from zurich_air.config import (
     Countdown,
     DaysConfig,
     DisplayConfig,
+    LocationConfig,
     ManualConfig,
     PersonalConfig,
     PersonalDay,
+    Place,
     RadarConfig,
     RoutesConfig,
     UpdateConfig,
@@ -27,6 +29,7 @@ from zurich_air.config import (
 )
 from zurich_air.data.airports import lookup
 from zurich_air.days.calendars import calendar_entries
+from zurich_air.processing.geo import distance_km
 from zurich_air.rendering import fit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -220,6 +223,23 @@ def test_callouts_are_numbered_and_apart(manual, title):
             figure.callouts, figure.scale, figure.size, figure.margin, radius
         )
         assert problems == []
+
+
+def test_places_off_the_default_map_are_left_out_of_the_examples(manual):
+    """A place on the radar of a display that stands elsewhere can lie off the default map
+    that the examples are drawn on: it is left out, and the manual still renders."""
+    home = LocationConfig(name="EASTVILLE", latitude=47.458, longitude=8.814)
+    near = Place("NEAR HILL", 47.42, 8.70)
+    far = Place("FAR HILL", 47.458, 9.41)
+    config = Config(location=home, radar=RadarConfig(places=(near, far)))
+    airport = config.airport
+    assert 15 < distance_km(airport.latitude, airport.longitude, home.latitude, home.longitude) < 25
+    assert distance_km(home.latitude, home.longitude, far.latitude, far.longitude) < 50
+    default = Config().location
+    assert distance_km(default.latitude, default.longitude, far.latitude, far.longitude) > 60
+    assert manual.frame_config(config, "en").radar.places == (near,)
+    pages = manual.render_pages(config, "en", (), START)
+    assert len(pages) == 6
 
 
 def test_the_example_shows_an_arrival_and_the_real_source(manual):

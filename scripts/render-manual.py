@@ -44,7 +44,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from zurich_air import i18n
 from zurich_air.cli import preview_scene
-from zurich_air.config import LANGUAGES, Config, ConfigError, load_config
+from zurich_air.config import LANGUAGES, Config, ConfigError, in_radar_range, load_config
 from zurich_air.data import airports as airport_data
 from zurich_air.data import synthetic
 from zurich_air.data.aircraft import Aircraft
@@ -916,8 +916,11 @@ def coming_days(config: Config, start: date) -> list[Coming]:
 
 def frame_config(config: Config, language: str) -> Config:
     """What the example screens are drawn with: the configured title, units and radar on
-    the default Zürich setup (the synthetic traffic flies there), in *language*."""
+    the default Zürich setup (the synthetic traffic flies there), in *language*. Places on
+    the radar that would lie off the default map are left out."""
     defaults = Config()
+    radar = config.radar
+    places = tuple(p for p in radar.places if in_radar_range(p, defaults.location, radar.range_km))
     return dataclasses.replace(
         defaults,
         location=dataclasses.replace(defaults.location, name=config.location.name),
@@ -927,7 +930,7 @@ def frame_config(config: Config, language: str) -> Config:
             altitude_units=config.display.altitude_units,
             language=language,
         ),
-        radar=config.radar,
+        radar=dataclasses.replace(radar, places=places),
     )
 
 

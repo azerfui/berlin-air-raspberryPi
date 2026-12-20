@@ -373,6 +373,13 @@ def _coerce(value: Any, hint: Any, key: str) -> Any:
     return value
 
 
+def in_radar_range(place: Place, location: LocationConfig, range_km: float) -> bool:
+    """Whether *place* is on a radar of *range_km* centred on *location*."""
+    return distance_km(location.latitude, location.longitude, place.latitude, place.longitude) <= (
+        range_km
+    )
+
+
 def _validate_places(cfg: Config) -> None:
     places = cfg.radar.places
     if len(places) > MAX_PLACES:
@@ -387,10 +394,7 @@ def _validate_places(cfg: Config) -> None:
             )
         if not -90 <= place.latitude <= 90 or not -180 <= place.longitude <= 180:
             raise ConfigError(f"{key}: latitude/longitude out of range")
-        loc = cfg.location
-        if distance_km(loc.latitude, loc.longitude, place.latitude, place.longitude) > (
-            cfg.radar.range_km
-        ):
+        if not in_radar_range(place, cfg.location, cfg.radar.range_km):
             raise ConfigError(
                 f"{key} ({place.name}) is outside the radar range of {cfg.radar.range_km:g} km"
             )
