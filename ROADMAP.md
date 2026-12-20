@@ -15,8 +15,7 @@ walls, real Wi-Fi and real traffic. To discuss one, or to propose your own,
 ## v1: Christmas 2026
 
 The first Zurich Air is a Christmas present, so v1 is due by Christmas 2026. Everything
-that does not need the e-paper panel is done and runs on any computer and, in mock mode,
-on the Pi.
+is done, including the e-paper panel and the frame: the device hangs, or rather stands, and runs.
 
 **Done**
 
@@ -51,31 +50,33 @@ on the Pi.
   minute without a restart. Switching to a phone hotspot and back, the Pi returned to the
   home Wi-Fi on its own within about 35 seconds, and not a single update was missed.
 
-**Open**
+**Also done**
 
-- [x] **E-paper backend** (Milestone 6): the panel is the Waveshare 4.2inch V2 (SSD1683),
-  wiring documented; `display.backend = "waveshare"` with a full refresh first, partial
-  refreshes after and a full one every `display.full_refresh_every` frames; `display.rotation`
-  (0 and 180); a neutral "switched off" screen on a clean stop; `zurich-air panel-test`;
-  `doctor` checks SPI, GPIO and the libraries. Written without the hardware at hand.
-- [ ] **Measure the panel** (Milestone 6, on the device). Done on 19 Dec 2026 (Pi Zero 2 W,
-  panel V2, `sleep_between_updates = true`): the model and revision are identified, the
-  rotation and the neutral "switched off" screen are right, and the refresh policy works.
-  A full refresh takes 1.97 to 2.01 s (1.60 s waiting for BUSY), a partial one 0.86 to
-  0.89 s (0.49 s). The panel test and the first 80 live updates looked right and sharp, so
-  partial refresh stays correct after deep sleep. A full refresh now also happens when
-  more than a quarter of the pixels change, against ghosting between very different
-  pictures. Still being observed: how many partial refreshes it takes before ghosting
-  shows, and from that the right `full_refresh_every`.
+- [x] **E-paper backend and measurements** (Milestone 6). The panel is the Waveshare
+  4.2inch V2 (SSD1683); `display.backend = "waveshare"` does a full refresh first, partial
+  refreshes after and a full one every `display.full_refresh_every` frames (20) or when more
+  than a quarter of the pixels change; deep sleep between updates; `display.rotation` (0 and
+  180); a neutral "switched off" screen on a clean stop; `zurich-air panel-test`; `doctor`
+  checks SPI, GPIO and the libraries. Measured on the device on 19 December 2026: a full
+  refresh takes 2.0 s (1.6 s waiting for BUSY), a partial one 0.9 s, and no ghosting has
+  been a problem with this policy so far. After a power cut the last picture stays.
+- [x] **The frame** (Milestone 8). A solid light oak picture frame for 13 x 18 cm photos
+  with a white card mat cut at home; the module is taped to the back of the mat and the Pi
+  to the back board. See [Frame and assembly](docs/hardware.md#frame-and-assembly).
+- [x] **Final documentation with photos** of the real device.
+- [x] **Since then.** Place labels on the radar (`[[radar.places]]`) with cartographic
+  placement, a retry back-off for the METAR, a route cache that survives power cuts (fsync,
+  orphan cleanup) and a printable manual that also comes as a postcard edition for
+  borderless photo printers.
+
+**Still open**
+
 - [ ] **Verification on the device.** The install, the start at boot, the render time and
   the Wi-Fi fallback are done (see above). Still to check:
   - that the watchdog really restarts a hung process;
   - that the device boots without a network and shows the right state;
   - a full day of operation.
-- [ ] **The frame** (Milestone 8): choose it, mount the panel and the Pi, route the power
-  cable.
-- [ ] **Final documentation with photos** of the real device, and measured power draw in
-  place of the published figures.
+- [ ] **Measured power draw** in place of the published figures.
 
 ## v1.x: polish
 
@@ -86,8 +87,9 @@ Small improvements once v1 hangs on a wall. Ideas, not commitments.
   trails so that aircraft stand out. *Needs:* panel support, a second render mode (the
   renderer works in 1-bit from the start, and 1-bit must stay the default), and a look at
   how grey levels interact with refresh time.
-- **Partial refresh.** Works on the device (see above). *Still open:* how many partial
-  refreshes it takes before ghosting shows and how often a full one is needed.
+- **Partial refresh.** Works on the device (see above), with a full refresh every 20
+  updates. *Still open:* whether that can be stretched; `display.full_refresh_every` is the
+  knob.
 - **SD-card longevity and automatic updates.** A read-only root file system (Raspberry Pi
   OS offers an overlay file system) so that power cuts cannot damage the card, and updates
   installed from tagged releases rather than from `main`. *Needs:* a place for the

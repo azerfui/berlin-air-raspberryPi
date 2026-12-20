@@ -7,9 +7,14 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
 
 <p align="center">
+  <img src="docs/images/photo-frame-radar.jpg" width="660" alt="Photo of the finished Zurich Air: a light oak picture frame on a wooden table, the 4.2 inch e-paper panel showing a radar of aircraft around Zürich, five flights and the airport's weather.">
+</p>
+<p align="center"><sub>A real photo of the finished device, showing live traffic four days before Christmas.</sub></p>
+
+<p align="center">
   <img src="docs/images/hero.png" width="660" alt="Mock-up of Zurich Air in a black picture frame: a radar of aircraft around Zürich on the left, five numbered flights on the right, the runways in use and the airport's weather along the bottom. Rendered from synthetic data.">
 </p>
-<p align="center"><sub>Mock-up rendered from synthetic data. Every flight in it is invented; it is not a photo of a device.</sub></p>
+<p align="center"><sub>The same display as a mock-up rendered from synthetic data: every flight in it is invented, and the frame is drawn, not photographed.</sub></p>
 
 Zurich Air is a Raspberry Pi Zero 2 W behind a picture frame, driving a 4.2″ black-and-white
 e-paper panel. Once a minute it asks free community ADS-B networks which aircraft are
@@ -21,9 +26,10 @@ It began as a Christmas present for an aviation enthusiast, and it is built so t
 anyone can make one.
 
 > [!NOTE]
-> **Status:** the software runs today on any computer and on the Pi, where it draws each
-> frame to a PNG file (mock mode). The e-paper backend follows once the panel has been
-> inspected. See [Project status](#project-status).
+> **Status:** finished and running. The device in the photo above was built and tested in
+> December 2026: a Pi Zero 2 W drives the e-paper panel, a full refresh takes about 2
+> seconds (0.9 s for a partial one), and the software also runs on any computer, where it
+> draws each frame to a PNG file (mock mode). See [Project status](#project-status).
 
 ## Features
 
@@ -43,7 +49,13 @@ anyone can make one.
   is left out.
 - **Personal touches, all optional.** A greeting in the header on special days (holidays,
   birthdays, countdowns), a boarding-pass welcome card when the display is plugged in, a
-  line when an aircraft is overhead, rotating rows on quiet days and German text.
+  line when an aircraft is overhead, rotating rows on quiet days, named places on the
+  radar and German text.
+
+  ![Photo of the finished frame showing the welcome boarding pass: passenger, route from ZRH, gate and a short message](docs/images/photo-frame-welcome.jpg)
+
+  <sub>A real photo of the welcome card, shown when the display is plugged in.</sub>
+
 - **Quiet hours.** From 23:30 to 06:00 it updates every 10 minutes instead of every minute.
 - **Privacy.** Aircraft whose owners opted out of tracking (LADD) or fly with a privacy
   address (PIA) are never named and their routes never looked up: they stay anonymous
@@ -143,7 +155,7 @@ uv run zurich-air run      # update every minute until Ctrl-C
 | Waveshare 4.2″ e-Paper, 400 × 300, black and white | SPI. The V2 (Rev2.2, SSD1683); wiring in [Connect the panel](docs/raspberry-pi.md#connect-the-panel). |
 | microSD card, 16–32 GB, A1 | An "endurance" card suits a device that runs around the clock. |
 | Power supply, 5 V 2.5 A, micro-USB | Into the port labelled PWR IN. |
-| Picture frame | To be chosen (Milestone 8). |
+| Picture frame | A solid picture frame for 13 × 18 cm photos (15 × 20 cm outside, 1.5 cm deep, glass, stand) and a white card mat cut to fit; see [Frame and assembly](docs/hardware.md#frame-and-assembly). |
 
 [Hardware](docs/hardware.md) explains the choices and the published power figures. The
 [Raspberry Pi guide](docs/raspberry-pi.md) then takes you, in about an hour, from a blank
@@ -165,12 +177,11 @@ card to a running service:
    `journalctl -u zurich-air -f` shows what it is doing.
 
 > [!IMPORTANT]
-> The e-paper backend is written (Milestone 6) and waits for its first run on the device;
-> see [Connect the panel](docs/raspberry-pi.md#connect-the-panel). Until
-> `display.backend = "waveshare"` is set, the Pi runs in **mock mode** and draws each frame
-> to `~/zurich-air/previews/latest.png`.
-> The guide has been followed on a real Pi Zero 2 W (November 2026); the parts not yet
-> tried on a device say so. If something differs on yours, please
+> Set `display.backend = "waveshare"` after wiring the panel (see
+> [Connect the panel](docs/raspberry-pi.md#connect-the-panel)); until then the Pi runs in
+> **mock mode** and draws each frame to `~/zurich-air/previews/latest.png`.
+> The guide has been followed on a real Pi Zero 2 W with the panel (November and December
+> 2026); the parts not yet tried on a device say so. If something differs on yours, please
 > [open an issue](https://github.com/nandometzger/zurich-air/issues).
 
 ## Configuration
@@ -231,7 +242,7 @@ are responsible for following each provider's current terms: [Data sources](docs
 
 ## Project status
 
-v1 is due by Christmas 2026.
+v1 is finished: the device was built, framed and verified in December 2026.
 
 - [x] Tooling and CI, radar geometry and the 1-bit design
 - [x] Live data from adsb.fi with adsb.lol fallback
@@ -239,13 +250,17 @@ v1 is due by Christmas 2026.
 - [x] Raspberry Pi installer, systemd service and setup guide
 - [x] Reliability: watchdog, quiet hours, outage handling, `zurich-air doctor`
 - [x] Documentation
-- [x] From v2: the airport line and verified routes (pending verification on the device)
+- [x] From v2: the airport line and verified routes
+- [x] Personal touches: special days and countdowns, welcome boarding pass, radar place
+  labels, German text
 - [x] Installed from the guide on a real Pi Zero 2 W: starts at boot, 49 ms per frame,
   Wi-Fi fallback
-- [x] E-paper backend (Milestone 6); first run on the device and measured ghosting still open
-- [ ] Verification on the device: watchdog, boot without network, a full day of operation
-- [ ] The frame (Milestone 8)
-- [ ] Final docs with photos
+- [x] E-paper backend, measured on the device: full refresh 2.0 s, partial 0.9 s
+- [x] The frame: a light oak picture frame with a card mat cut at home, see
+  [Hardware](docs/hardware.md#frame-and-assembly)
+- [x] Final docs with photos of the real device
+- [ ] Still open: the watchdog restarting a hung process, a boot without a network, and the
+  measured power draw
 
 [ROADMAP.md](ROADMAP.md) has the details and ideas for later, such as a receiver of its
 own and a logbook of the day at ZRH.

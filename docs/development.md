@@ -320,5 +320,5 @@ in mind: small, hardware-independent rendering, and no invented data.
 - **A display backend.** Implement the `Display` interface in `display/base.py`:
   `show(image)` takes a full display-sized frame in mode `"1"`, and `close()` releases the
   hardware while the panel keeps the last frame. Select it in `create_display` in
-  `display/__init__.py`. The e-paper backend for the Waveshare panel is Milestone 6 and
-  waits for the hardware.
+  `display/__init__.py`. The e-paper backend for the Waveshare panel is the worked
+  example, and runs on the device.
