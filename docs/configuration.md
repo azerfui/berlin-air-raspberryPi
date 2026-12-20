@@ -580,7 +580,7 @@ so mistakes show up before the screen does.
 rotation = 180              # 0 or 180 on the e-paper panel
 ```
 
-Rotation is applied by the e-paper backend, which is not written yet; the mock display
+Rotation is applied by the e-paper backend; the mock display
 and `preview` ignore it.
 
 ### Update all night

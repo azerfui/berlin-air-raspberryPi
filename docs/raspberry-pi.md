@@ -9,13 +9,14 @@ the home it will live in.
 > were followed on a Raspberry Pi Zero 2 W on 29 November 2026, with Raspberry Pi Imager
 > 2.0.12 on macOS and Raspberry Pi OS Lite (64-bit, Debian 13 "trixie"). The install
 > script worked first time, `zurich-air doctor` passed all its checks, and after a reboot
-> the service started by itself. Not yet tried on a Zurich Air device: the Windows and
+> the service started by itself. The e-paper panel was connected and measured on
+> 19 December 2026 (see [Connect the panel](#connect-the-panel)). Not yet tried on a Zurich Air device: the Windows and
 > Linux instructions in step 1, the optional extras in step 6 (connection priorities,
 > automatic security updates, remote help), updating later, and the watchdog. These follow
 > the Raspberry Pi, Debian and NetworkManager documentation.
 >
-> The e-paper backend is not written yet: it lands once the panel has arrived and been
-> inspected. Until then the service runs in **mock mode** and draws each frame to
+> The e-paper backend works on the device. Until `display.backend = "waveshare"` is set,
+> the service runs in **mock mode** and draws each frame to
 > `~/zurich-air/previews/latest.png` instead of a screen. Everything in this guide works
 > the same in mock mode.
 >
@@ -802,7 +803,8 @@ rm -rf ~/zurich-air
 > The behaviour below is covered by the test suite. On a Pi Zero 2 W, the service has been
 > seen starting by itself after a reboot and updating every minute; the watchdog
 > restarting a hung process and a start without a network have not yet been tried on a
-> Zurich Air device.
+> Zurich Air device. After a power cut the panel keeps its last picture until the service has
+> started and updated it.
 
 **What the log says.** One line per update, as above, and once an hour a summary:
 

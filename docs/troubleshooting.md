@@ -9,10 +9,11 @@ computer* run in a terminal on your Mac, Linux or Windows computer; all others r
 Pi, over SSH. `<user>` is the user name you chose in Raspberry Pi Imager.
 
 > [!NOTE]
-> The e-paper backend is written but still to be confirmed on the device (see
-> [Connect the panel](raspberry-pi.md#connect-the-panel)). In **mock mode** (the default)
-> the Pi draws each frame to `~/zurich-air/previews/latest.png`. Everything said here about
-> "the display" applies to that image.
+> The e-paper backend runs on the device (see
+> [Connect the panel](raspberry-pi.md#connect-the-panel)). In **mock mode** (the default
+> until `display.backend = "waveshare"` is set) the Pi draws each frame to
+> `~/zurich-air/previews/latest.png`; what is said here about "the display" then applies to
+> that image.
 
 ## Start here
 
@@ -583,8 +584,6 @@ service (see [Service](#service)). `display.output_dir` in `config.toml` is rela
   such as `unknown config key(s): update.intervall_s`, `location.timezone: unknown time
   zone 'Europe/Zurch'` or `invalid TOML in config.toml: ...`. Correct the file;
   `zurich-air doctor` shows the same message.
-- **`display.backend = "waveshare" is not implemented until the panel arrives; use "mock"
-  for now`:** set `backend = "mock"` in the `[display]` section.
 - **`status=203/EXEC`:** `~/zurich-air/.venv` is missing or broken; run the install script
   again.
 - **`status=216/GROUP`:** the `spi` or `gpio` group is missing, which happens only outside
@@ -608,11 +607,25 @@ systemd stopped it and started it again, as designed.
 **Fix.** A single occurrence needs no action. If it happens repeatedly, please open an
 issue with the log lines around it.
 
+### The panel keeps an old picture, or shows a faint ghost
+
+**Cause.** E-paper keeps its picture without power, so after a power cut or a stopped
+service the last picture simply stays until the next update. A faint trace of an earlier
+picture (ghosting) can build up over many partial refreshes. Zurich Air does a full
+refresh every 20 updates and whenever more than 25 % of the pixels change; none has been a
+problem on the device so far.
+
+**Fix.** Check that the service is running (see [Service](#service)). For ghosting, lower
+`display.full_refresh_every` in `config.toml` and restart the service. To test the panel
+itself, stop the service (`sudo systemctl stop zurich-air`) and run
+`~/zurich-air/.venv/bin/zurich-air panel-test --config ~/zurich-air/config.toml`.
+
 ### The log shows "the display failed 3 times in a row"
 
 **Cause.** Drawing to the display failed three times running, so the program exits on
-purpose and systemd restarts it. In mock mode this usually means the output folder cannot
-be written, for example because the card is full.
+purpose and systemd restarts it. With the panel this usually means a loose wire or wrong
+SPI settings (check `zurich-air doctor`); in mock mode it usually means the output folder
+cannot be written, for example because the card is full.
 
 **Fix.** Check free space with `df -h /` and look for the first error before this line in
 the log (`journalctl -u zurich-air -p warning -e`). `zurich-air doctor` checks that the
@@ -626,7 +639,8 @@ does the service. Until the Wi-Fi is up and the clock is set it shows
 
 **The SD card.** Unplugging a running Pi can, rarely, damage the file system on the card,
 as on any computer. Zurich Air keeps writes small (one small image per change in mock
-mode, a route file now and then, plus the system log), but cannot rule it out. To reduce
+mode, a route file now and then, plus the system log), and the route cache is written so
+that a power cut cannot leave it half written, but it cannot rule out card damage. To reduce
 the risk:
 
 - Use a good card (A1 class, reputable brand; "endurance" cards are made for constant

@@ -269,6 +269,10 @@ the card is redrawn to add it.
 
 <sub>Rendered from invented sample values.</sub>
 
+![A real photo of the finished frame showing the welcome boarding pass on the e-paper panel](images/photo-frame-welcome.jpg)
+
+<sub>A real photo of the welcome card on the finished device.</sub>
+
 To see either without waiting for the day, use `zurich-air preview --date 2026-12-24`
 (see [Development](development.md#previews)).
 
