@@ -1,0 +1,30 @@
+# Tokyo: radar around Tokyo Station, Haneda (HND) as the airport.
+# Narita lies about 58 km east, at the edge of the radar; it is marked as a place.
+# Community ADS-B coverage in Japan is thinner than in Europe: expect fewer aircraft,
+# especially low ones.
+
+[location]
+name = "Tokyo"
+latitude = 35.6812
+longitude = 139.7671
+timezone = "Asia/Tokyo"
+
+[airport]
+code = "HND"
+icao = "RJTT"
+latitude = 35.549678
+longitude = 139.786958
+elevation_ft = 35
+transition_altitude_ft = 14000  # Japan
+runways = [
+  [35.549015, 139.761274, 35.567459, 139.777114],  # 04/22
+  [35.524003, 139.803464, 35.540598, 139.822125],  # 05/23
+  [35.565897, 139.786553, 35.539694, 139.805136],  # 16L/34R
+  [35.559986, 139.769067, 35.536600, 139.785669],  # 16R/34L
+]
+
+[radar]
+places = [
+  { name = "NARITA", latitude = 35.7720, longitude = 140.3929 },
+  { name = "YOKOHAMA", latitude = 35.4437, longitude = 139.6380 },
+]

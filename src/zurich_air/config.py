@@ -272,6 +272,17 @@ class ManualConfig:
 
 
 @dataclass(frozen=True)
+class CitiesConfig:
+    """Several cities to switch between, each a TOML file in ``dir`` (see cities.py)."""
+
+    names: tuple[str, ...] = ()  # e.g. ("berlin", "london", "tokyo"); () = one city, no switch
+    active: str = ""  # the city before any switch; "" = the first of names
+    dir: str = "cities"  # relative to the working directory, like routes.cache_dir
+    state_file: str = "state/city"  # the city last switched to; survives a restart
+    button_gpio: int = 0  # BCM pin of a push button to ground that cycles the cities; 0 = none
+
+
+@dataclass(frozen=True)
 class Config:
     location: LocationConfig = field(default_factory=LocationConfig)
     airport: AirportConfig = field(default_factory=AirportConfig)
@@ -287,6 +298,7 @@ class Config:
     days: DaysConfig = field(default_factory=DaysConfig)
     manual: ManualConfig = field(default_factory=ManualConfig)
     welcome: WelcomeConfig | None = None
+    cities: CitiesConfig = field(default_factory=CitiesConfig)
 
     def __post_init__(self) -> None:
         _validate(self)
@@ -297,19 +309,59 @@ class Config:
         return (self.weather.station.strip() or self.airport.icao).upper()
 
 
-def load_config(path: str | Path | None = None) -> Config:
-    """Load configuration from *path*; return defaults if *path* is None."""
+# The tables a city file may set; everything else is shared by all cities.
+CITY_TABLES: tuple[str, ...] = ("location", "airport", "radar", "weather")
+
+
+def load_config(path: str | Path | None = None, *, city: str | None = None) -> Config:
+    """Load configuration from *path*; return defaults if *path* is None.
+
+    With ``[cities]`` names, the tables of the active city's file are laid over those of
+    *path*. The active city is *city* if given, else the one saved by the last switch
+    (``cities.state_file``), else ``cities.active``, else the first name.
+    """
     if path is None:
+        if city is not None:
+            raise ConfigError("a city needs a config file with [cities] names")
         return Config()
-    path = Path(path)
+    data = _read_toml(Path(path))
+    shared = _build(Config, data, "")
+    names = shared.cities.names
+    if not names:
+        if city is not None:
+            raise ConfigError(f"no [cities] names in {path}, so there is no city {city!r}")
+        return shared
+    from zurich_air import cities  # here: cities imports this module
+
+    chosen = city if city is not None else cities.saved(shared.cities)
+    if chosen is None:
+        chosen = shared.cities.active or names[0]
+    if chosen not in names:
+        raise ConfigError(f"unknown city {chosen!r}; cities.names has {', '.join(names)}")
+    city_path = Path(shared.cities.dir) / f"{chosen}.toml"
+    city_data = _read_toml(city_path)
+    stray = sorted(set(city_data) - set(CITY_TABLES))
+    if stray:
+        raise ConfigError(
+            f"{city_path}: only {', '.join(CITY_TABLES)} may be set per city, "
+            f"not {', '.join(stray)}"
+        )
+    merged = dict(data)
+    for table, values in city_data.items():
+        base = data.get(table, {})
+        merged[table] = {**base, **values} if isinstance(base, dict) else values
+    merged["cities"] = {**data.get("cities", {}), "active": chosen}
+    return _build(Config, merged, "")
+
+
+def _read_toml(path: Path) -> dict[str, Any]:
     try:
         with path.open("rb") as fh:
-            data = tomllib.load(fh)
+            return tomllib.load(fh)
     except FileNotFoundError as exc:
         raise ConfigError(f"config file not found: {path}") from exc
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"invalid TOML in {path}: {exc}") from exc
-    return _build(Config, data, "")
 
 
 def _build(cls: type, data: dict[str, Any], prefix: str) -> Any:
@@ -469,6 +521,7 @@ def _validate(cfg: Config) -> None:
     if not cfg.routes.cache_dir.strip():
         raise ConfigError("routes.cache_dir must not be empty")
     _validate_days(cfg)
+    _validate_cities(cfg.cities)
     if cfg.welcome is not None:
         _validate_welcome(cfg.welcome, cfg.personal.name)
     from zurich_air.rendering import fit  # here: fit measures text, and imports this module
@@ -478,6 +531,32 @@ def _validate(cfg: Config) -> None:
 
 
 PANEL_SIZE = (400, 300)  # the Waveshare 4.2" panel, landscape
+
+
+PANEL_GPIOS = frozenset({8, 10, 11, 17, 24, 25})  # BCM pins the e-paper panel uses
+CITY_NAME = re.compile(r"[a-z][a-z0-9_-]{0,31}")
+
+
+def _validate_cities(cities: CitiesConfig) -> None:
+    for name in cities.names:
+        if not CITY_NAME.fullmatch(name):
+            raise ConfigError(
+                f"cities.names: {name!r} must be lower case letters, digits, - or _ "
+                "(it names the file cities/<name>.toml)"
+            )
+    if len(set(cities.names)) != len(cities.names):
+        raise ConfigError("cities.names must not repeat a city")
+    if cities.active and cities.active not in cities.names:
+        raise ConfigError(f"cities.active: {cities.active!r} is not in cities.names")
+    if not 0 <= cities.button_gpio <= 27:
+        raise ConfigError("cities.button_gpio must be a BCM GPIO number from 1 to 27, or 0")
+    if cities.button_gpio in PANEL_GPIOS:
+        raise ConfigError(
+            f"cities.button_gpio: GPIO {cities.button_gpio} drives the e-paper panel; "
+            "choose another pin, such as 5"
+        )
+    if cities.button_gpio and not cities.names:
+        raise ConfigError("cities.button_gpio needs cities.names to switch between")
 
 
 def validate_panel(display: DisplayConfig) -> None:

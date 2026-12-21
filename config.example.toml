@@ -117,6 +117,13 @@ max_age_s = 5400            # an observation older than this is not shown
 enabled = true
 cache_dir = "cache/routes"  # relative to the working directory; must be writable
 
+# Several cities to switch between: cities/<name>.toml each set [location], [airport],
+# [radar] and [weather]; everything else here is shared. Switch with
+# `zurich-air city next` or a push button; the running display follows within a second.
+# [cities]
+# names = ["berlin", "london", "tokyo"]
+# button_gpio = 5           # BCM pin with a push button to ground (pin 29 + 30); 0 = none
+
 # Printed in the user manual (scripts/render-manual.py): whom to ask when something is wrong.
 # [manual]
 # contact = "Ask Sam"
