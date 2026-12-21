@@ -78,6 +78,9 @@ class AirportConfig:
     latitude: float = 47.458056
     longitude: float = 8.548056
     elevation_ft: int = 1416
+    # Altitudes from this one up are shown as flight levels (FL070). National: Switzerland
+    # 7000 ft, Germany 5000 ft, the London TMA 6000 ft, Japan 14 000 ft.
+    transition_altitude_ft: int = 7000
     runways: tuple[tuple[float, float, float, float], ...] = ZRH_RUNWAYS
     runways_in_use: bool = True  # infer them from the traffic (see processing/runways.py)
 
@@ -452,6 +455,8 @@ def _validate(cfg: Config) -> None:
     for runway in cfg.airport.runways:
         if len(runway) != 4:
             raise ConfigError("airport.runways entries must be [lat1, lon1, lat2, lon2]")
+    if not 1000 <= cfg.airport.transition_altitude_ft <= 20000:
+        raise ConfigError("airport.transition_altitude_ft must be between 1000 and 20000")
     if not ICAO_CODE.fullmatch(cfg.airport.icao):
         raise ConfigError(
             f"airport.icao must be a four-character ICAO code such as 'LSZH', "

@@ -90,6 +90,7 @@ runways in use and routes.
 | `latitude` | `47.458056` | Airport reference point, degrees north. Distances for arrivals and departures are measured from here. |
 | `longitude` | `8.548056` | Airport reference point, degrees east. |
 | `elevation_ft` | `1416` | Field elevation in feet. A report slower than 5 kt and no more than 600 ft above it counts as on the ground; level flight up to 2000 ft above it can still count as an arrival. The runways in use are inferred from heights above it. |
+| `transition_altitude_ft` | `7000` | The national transition altitude in feet: altitudes from here up are shown as flight levels (`FL070`), lower ones in feet. Switzerland 7000, Germany 5000, the London TMA 6000, Japan 14000. Between 1000 and 20000. |
 | `runways` | Zürich's three runways | Runway thresholds as `[lat1, lon1, lat2, lon2]`, one array per runway, drawn as a small glyph of the runway layout. Leave empty (`[]`) for a generic airport marker, a small ring at the reference point. The defaults come from [OurAirports](https://ourairports.com/) (public domain). |
 | `runways_in_use` | `true` | Infer the runways in use from the traffic and show them in the footer (`LDG 14 · DEP 28`). Uses the bundled runways of `icao`, not `runways`. |
 
@@ -485,6 +486,7 @@ icao = "<ICAO code>"        # e.g. "LSGG": runways in use, weather station, rout
 latitude = <latitude>       # airport reference point
 longitude = <longitude>
 elevation_ft = <feet>       # field elevation
+transition_altitude_ft = <feet> # the country's transition altitude
 runways = []                # [] draws a generic airport marker
 ```
 

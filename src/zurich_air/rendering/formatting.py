@@ -19,7 +19,7 @@ from zurich_air.processing.geo import M_PER_FT
 from zurich_air.processing.route_check import VerifiedRoute
 from zurich_air.processing.runways import RunwayUse
 
-TRANSITION_ALTITUDE_FT = 7000  # Swiss transition altitude: flight levels above this
+TRANSITION_ALTITUDE_FT = 7000  # default (Swiss) transition altitude: flight levels from here
 LEVEL_THRESHOLD_FPM = 300  # vertical rates smaller than this count as level flight
 SEPARATOR = " · "  # " · "
 MINUS = "\u2212"  # U+2212 MINUS SIGN: longer than a hyphen, so it reads as a sign
@@ -30,7 +30,11 @@ Trend = Literal["climb", "descend", "level"]
 
 
 def altitude(
-    altitude_ft: int | None, units: str = "aviation", *, on_ground: bool = False
+    altitude_ft: int | None,
+    units: str = "aviation",
+    *,
+    on_ground: bool = False,
+    transition_ft: int = TRANSITION_ALTITUDE_FT,
 ) -> str | None:
     """``FL340`` / ``6500 FT`` (aviation) or ``10 360 M`` (metric); ``GND`` on the ground."""
     if on_ground:
@@ -41,13 +45,17 @@ def altitude(
         metres = round(altitude_ft * M_PER_FT, -1)
         return f"{int(metres):,} M".replace(",", " ")
     hundreds = round(altitude_ft / 100)
-    if hundreds * 100 >= TRANSITION_ALTITUDE_FT:
+    if hundreds * 100 >= transition_ft:
         return f"FL{hundreds:03d}"
     return f"{hundreds * 100} FT"
 
 
 def altitudes(
-    altitude_ft: int | None, units: str = "aviation", *, on_ground: bool = False
+    altitude_ft: int | None,
+    units: str = "aviation",
+    *,
+    on_ground: bool = False,
+    transition_ft: int = TRANSITION_ALTITUDE_FT,
 ) -> list[str]:
     """The altitude from most to least complete, for the first one that fits.
 
@@ -56,7 +64,7 @@ def altitudes(
     The number itself never changes; flight levels and ``GND`` have nothing to give.
     Empty when the altitude is unknown.
     """
-    full = altitude(altitude_ft, units, on_ground=on_ground)
+    full = altitude(altitude_ft, units, on_ground=on_ground, transition_ft=transition_ft)
     if full is None:
         return []
     number = full.rpartition(" ")[0]

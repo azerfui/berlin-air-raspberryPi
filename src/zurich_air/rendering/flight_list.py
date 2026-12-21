@@ -119,7 +119,12 @@ def _draw_row(
     draw_badge(draw, box.left, baseline - cap + (cap - BADGE_H) // 2, number)
 
     # Line 1: the label, always in full; altitude and climb/descend triangle flush right.
-    line = fit_first_line(aircraft, config.display.altitude_units, box.right - text_left)
+    line = fit_first_line(
+        aircraft,
+        config.display.altitude_units,
+        box.right - text_left,
+        transition_ft=config.airport.transition_altitude_ft,
+    )
     right = box.right
     if line.altitude:
         right -= draw_text(draw, right, baseline, line.altitude, small, align="right")
@@ -178,7 +183,13 @@ class FirstLine:
         return width
 
 
-def fit_first_line(aircraft: Aircraft, units: str, room: int) -> FirstLine:
+def fit_first_line(
+    aircraft: Aircraft,
+    units: str,
+    room: int,
+    *,
+    transition_ft: int = formatting.TRANSITION_ALTITUDE_FT,
+) -> FirstLine:
     """The most complete first line that fits into *room* pixels.
 
     The label is the aircraft's identity, so it is always shown whole. The rest makes
@@ -196,7 +207,9 @@ def fit_first_line(aircraft: Aircraft, units: str, room: int) -> FirstLine:
     beside five metric digits: that one stands alone rather than run into its altitude.
     """
     label = aircraft.label
-    forms = formatting.altitudes(aircraft.altitude_ft, units, on_ground=aircraft.on_ground)
+    forms = formatting.altitudes(
+        aircraft.altitude_ft, units, on_ground=aircraft.on_ground, transition_ft=transition_ft
+    )
     trend = formatting.vertical_trend(aircraft.vertical_rate_fpm)
     climbing = None
     if forms and trend in ("climb", "descend") and not aircraft.on_ground:

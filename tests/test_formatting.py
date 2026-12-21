@@ -29,6 +29,21 @@ def test_altitude_aviation(feet, expected):
     assert formatting.altitude(feet) == expected
 
 
+@pytest.mark.parametrize(
+    ("transition_ft", "feet", "expected"),
+    [
+        (5_000, 5_000, "FL050"),  # Germany
+        (5_000, 4_900, "4900 FT"),
+        (6_000, 6_500, "FL065"),  # London TMA
+        (14_000, 13_000, "13000 FT"),  # Japan
+        (14_000, 14_000, "FL140"),
+    ],
+)
+def test_altitude_follows_the_transition_altitude(transition_ft, feet, expected):
+    assert formatting.altitude(feet, transition_ft=transition_ft) == expected
+    assert formatting.altitudes(feet, transition_ft=transition_ft)[0] == expected
+
+
 def test_altitude_metric_and_ground():
     assert formatting.altitude(35_000, "metric") == "10 670 M"
     assert formatting.altitude(2_000, "metric") == "610 M"

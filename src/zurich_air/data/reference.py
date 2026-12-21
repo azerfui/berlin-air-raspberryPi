@@ -12,21 +12,29 @@ from zurich_air.data.aircraft import Aircraft
 # ICAO airline designator (first three letters of a callsign) -> short operator name.
 OPERATORS: dict[str, str] = {
     "AAL": "American",
+    "AAR": "Asiana",
     "ACA": "Air Canada",
+    "ADO": "Air Do",
     "AEA": "Air Europa",
     "AEE": "Aegean",
     "AFR": "Air France",
     "AIC": "Air India",
+    "ANA": "ANA",
+    "APJ": "Peach",
     "ASL": "Air Serbia",
     "AUA": "Austrian",
     "BAW": "British Airways",
     "BEL": "Brussels",
     "BTI": "airBaltic",
+    "CAL": "China Airlines",
     "CCA": "Air China",
+    "CES": "China Eastern",
+    "CFE": "BA CityFlyer",
     "CFG": "Condor",
     "CLH": "Lufthansa City",
     "CLX": "Cargolux",
     "CPA": "Cathay Pacific",
+    "CSN": "China Southern",
     "CTN": "Croatia",
     "DAL": "Delta",
     "DLA": "Air Dolomiti",
@@ -35,22 +43,33 @@ OPERATORS: dict[str, str] = {
     "EIN": "Aer Lingus",
     "EJU": "easyJet",
     "ELY": "El Al",
+    "ENT": "Enter Air",
     "ETD": "Etihad",
     "ETH": "Ethiopian",
+    "EVA": "EVA Air",
     "EWG": "Eurowings",
+    "EXS": "Jet2",
     "EZS": "easyJet",
     "EZY": "easyJet",
     "FDX": "FedEx",
     "FIN": "Finnair",
     "GEC": "Lufthansa Cargo",
     "GSW": "Chair",
+    "HVN": "Vietnam",
     "IBE": "Iberia",
     "ICE": "Icelandair",
     "ITY": "ITA Airways",
+    "JAL": "JAL",
+    "JJP": "Jetstar Japan",
+    "JTA": "JTA",
+    "KAL": "Korean Air",
     "KLM": "KLM",
     "LGL": "Luxair",
+    "LOG": "Loganair",
     "LOT": "LOT Polish",
+    "MBU": "Marabu",
     "MSR": "EgyptAir",
+    "NCA": "Nippon Cargo",
     "NOZ": "Norwegian",
     "NSZ": "Norwegian",
     "OAW": "Helvetic",
@@ -61,14 +80,25 @@ OPERATORS: dict[str, str] = {
     "RYR": "Ryanair",
     "SAS": "SAS",
     "SAZ": "Rega",
+    "SDR": "Sundair",
+    "SFJ": "StarFlyer",
+    "SHT": "BA Euroflyer",
     "SIA": "Singapore",
+    "SKY": "Skymark",
+    "SNJ": "Solaseed",
     "SWR": "Swiss",
     "SXS": "SunExpress",
     "TAP": "TAP Portugal",
+    "THA": "Thai",
     "THY": "Turkish",
+    "TOM": "TUI",
+    "TVS": "Smartwings",
+    "TZP": "ZIPAIR",
     "UAE": "Emirates",
     "UAL": "United",
     "UPS": "UPS",
+    "VIR": "Virgin Atlantic",
+    "VJT": "VistaJet",
     "VLG": "Vueling",
     "WZZ": "Wizz Air",
 }
@@ -220,7 +250,9 @@ NOTABLE_TYPES: frozenset[str] = frozenset(
 )
 
 # Callsign prefixes of air rescue operators.
-RESCUE_CALLSIGN_PREFIXES: frozenset[str] = frozenset({"SAZ"})  # Rega, Swiss Air-Rescue
+# SAZ: Rega (Swiss Air-Rescue). CHX: German air rescue helicopters, "Christoph" (CHX31 is
+# Berlin's). HLE: UK air ambulances, "Helimed".
+RESCUE_CALLSIGN_PREFIXES: frozenset[str] = frozenset({"SAZ", "CHX", "HLE"})
 
 HELICOPTER_TYPES: frozenset[str] = frozenset(
     {"A109", "A139", "A169", "AS50", "EC30", "EC35", "EC45", "R22", "R44"}
@@ -280,7 +312,7 @@ def type_family(type_code: str | None) -> str | None:
 
 
 def is_rescue(aircraft: Aircraft) -> bool:
-    """True for air rescue flights, by callsign prefix (Rega flies as SAZ…)."""
+    """True for air rescue flights, by callsign prefix (Rega flies as SAZ…, Christoph as CHX…)."""
     callsign = (aircraft.callsign or "").upper()
     return callsign[:3] in RESCUE_CALLSIGN_PREFIXES and len(callsign) > 3
 

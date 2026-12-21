@@ -17,6 +17,7 @@ icao = "LSZH"               # its ICAO code: runways in use, weather station, ro
 latitude = 47.458056
 longitude = 8.548056
 elevation_ft = 1416         # field elevation; slow reports just above it count as on the ground
+transition_altitude_ft = 7000 # from here up altitudes read as flight levels (FL070); DE 5000, London 6000, JP 14000
 # Runway thresholds [lat1, lon1, lat2, lon2]; leave empty for a generic airport marker.
 runways = [
   [47.45890, 8.53747, 47.45660, 8.57045],  # 10/28
