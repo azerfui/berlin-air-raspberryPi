@@ -1,0 +1,29 @@
+# London: radar around Charing Cross, Heathrow (LHR) as the airport.
+# Only one airport gets ARR / DEP labels and runways in use; City, Gatwick, Stansted and
+# Luton traffic still shows on the radar, and they are marked as places.
+
+[location]
+name = "London"
+latitude = 51.5074
+longitude = -0.1278
+timezone = "Europe/London"
+
+[airport]
+code = "LHR"
+icao = "EGLL"
+latitude = 51.470748
+longitude = -0.459909
+elevation_ft = 83
+transition_altitude_ft = 6000   # London TMA
+runways = [
+  [51.477490, -0.489439, 51.477681, -0.433227],  # 09L/27R
+  [51.464780, -0.486808, 51.464957, -0.434048],  # 09R/27L
+]
+
+[radar]
+places = [
+  { name = "LCY", latitude = 51.5053, longitude = 0.0553 },
+  { name = "LGW", latitude = 51.1481, longitude = -0.1903 },
+  { name = "STN", latitude = 51.8850, longitude = 0.2350 },
+  { name = "LTN", latitude = 51.8747, longitude = -0.3683 },
+]

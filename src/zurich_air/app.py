@@ -40,7 +40,8 @@ from zoneinfo import ZoneInfo
 from PIL import Image
 
 from zurich_air import schedule
-from zurich_air.config import Config
+from zurich_air.cities import CityWatch
+from zurich_air.config import Config, ConfigError
 from zurich_air.data.aircraft import TrafficSnapshot
 from zurich_air.data.provider import ProviderError, TrafficProvider
 from zurich_air.display.base import Display
@@ -69,6 +70,9 @@ TIMESYNC_MARKER = Path(
 SYSTEMD_RUNTIME = Path("/run/systemd/system")
 WELCOME_MAX_UPTIME_S = 300.0  # plugged in, not a watchdog restart
 WELCOME_REFRESH_S = 30.0  # redraw while shown, so the date appears once the clock syncs
+CITY_POLL_S = 1.0  # how often to look for a city switch while waiting
+CITY_RETRY_S = 6.0  # after a switch, ask again this soon if no data came (adsb.fi: 5 s)
+CITY_RETRY_FOR_S = 60.0  # ... for this long after the switch
 
 
 def read_uptime(path: Path = UPTIME_FILE) -> float | None:
@@ -192,6 +196,7 @@ class App:
         clock: Callable[[], datetime] = _utc_now,
         uptime: Callable[[], float | None] = read_uptime,
         synced: Callable[[], bool] = clock_synced,
+        reload: Callable[[str], Config] | None = None,
     ) -> None:
         self.config = config
         self.provider = provider
@@ -215,6 +220,46 @@ class App:
         self._quiet = config.update.quiet
         self._in_quiet = False
         self._clock_wrong = False
+        # With several cities and a way to load another one: look for a switch while waiting.
+        self._reload = reload
+        self._watch = CityWatch(config) if reload and config.cities.names else None
+        self._switched_at: float | None = None  # monotonic time of the last city switch
+
+    def switch_city(self, config: Config) -> None:
+        """Show another city from the next update on: what belongs to the old one goes.
+
+        The provider stays, with its rate limits; the display keeps its refresh state.
+        """
+        log.info("switching to %s (%s)", config.location.name, config.airport.code)
+        self.config = config
+        self.renderer = Renderer(config)
+        self.history = TrackHistory()
+        self.extras = Extras.from_config(config)
+        self.snapshot = None
+        self.last_success = None
+        self.featured = ()
+        self.rotation = None
+        self._tz = ZoneInfo(config.location.timezone)
+        self._quiet = config.update.quiet
+        if self._watch is not None:
+            self._watch.accept(config)
+        self._switched_at = time.monotonic()
+
+    def _check_city(self) -> bool:
+        """Switch if another city was chosen; True when it did."""
+        if self._watch is None or self._reload is None:
+            return False
+        name = self._watch.changed()
+        if name is None:
+            return False
+        try:
+            config = self._reload(name)
+        except (ConfigError, OSError) as exc:
+            log.error("cannot switch to %s: %s", name, exc)
+            self._watch.current = name  # do not retry a broken file every second
+            return False
+        self.switch_city(config)
+        return True
 
     def tick(self, now: datetime | None = None) -> TickReport:
         """Fetch, render and show one frame, and log what happened. Never raises.
@@ -334,6 +379,8 @@ class App:
                 )
                 return 1
             delay = CLOCK_RETRY_S if report.clock_wrong else self.next_delay(self.clock())
+            if self._just_switched() and not report.fresh and not report.clock_wrong:
+                delay = min(delay, CITY_RETRY_S)
             self._sleep(stop, delay)
         return 0
 
@@ -431,12 +478,36 @@ class App:
     def _sleep(self, stop: threading.Event, seconds: float) -> None:
         """Wait *seconds* or until stopped, telling the watchdog at least every
         WATCHDOG_PING_S, so that it may fire sooner than a long quiet-hours wait."""
+        if self._watch is not None:
+            self._sleep_watching(stop, seconds)
+            return
         while seconds > 0:
             step = min(seconds, WATCHDOG_PING_S)
             if stop.wait(step):
                 return
             seconds -= step
             self.notifier.watchdog()
+
+    def _sleep_watching(self, stop: threading.Event, seconds: float) -> None:
+        """Like _sleep, but cut short by a city switch, which the next update then shows."""
+        since_ping = 0.0
+        while seconds > 0:
+            step = min(seconds, CITY_POLL_S)
+            if stop.wait(step):
+                return
+            seconds -= step
+            since_ping += step
+            if since_ping >= WATCHDOG_PING_S:
+                self.notifier.watchdog()
+                since_ping = 0.0
+            if self._check_city():
+                return
+
+    def _just_switched(self) -> bool:
+        return (
+            self._switched_at is not None
+            and time.monotonic() - self._switched_at < CITY_RETRY_FOR_S
+        )
 
 
 def _source_failures(provider: TrafficProvider) -> Mapping[str, int]:

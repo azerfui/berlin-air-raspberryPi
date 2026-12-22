@@ -26,6 +26,9 @@ previews/*
 # Saved provider responses (real data: keep them out of the repository)
 snapshots/
 
+# The city last switched to (cities.state_file)
+state/
+
 # Downloaded route files (routes.cache_dir)
 cache/
 

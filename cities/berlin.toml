@@ -1,0 +1,27 @@
+# Berlin: radar around the city centre, Berlin Brandenburg Airport (BER).
+# Airport and runway positions from the bundled OurAirports data; check them against the
+# German AIP (aerodrome EDDB) if you need more than the 9 px glyph shows.
+
+[location]
+name = "Berlin"
+latitude = 52.5200
+longitude = 13.4050
+timezone = "Europe/Berlin"
+
+[airport]
+code = "BER"
+icao = "EDDB"
+latitude = 52.361738
+longitude = 13.502341
+elevation_ft = 157
+transition_altitude_ft = 5000   # Germany
+runways = [
+  [52.366724, 13.480928, 52.378409, 13.530214],  # 06L/24R
+  [52.345440, 13.468435, 52.358431, 13.523175],  # 06R/24L
+]
+
+[radar]
+places = [
+  { name = "TEGEL", latitude = 52.5597, longitude = 13.2877 },     # the old airport
+  { name = "POTSDAM", latitude = 52.3906, longitude = 13.0645 },
+]

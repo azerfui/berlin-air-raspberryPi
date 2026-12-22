@@ -16,9 +16,9 @@ from zoneinfo import ZoneInfo
 
 from PIL import Image
 
-from zurich_air import __version__, doctor
+from zurich_air import __version__, cities, doctor
 from zurich_air.app import FETCH_MARGIN_KM, App
-from zurich_air.config import Config, ConfigError, load_config, validate_panel
+from zurich_air.config import Config, ConfigError, load_cities, load_config, validate_panel
 from zurich_air.data import synthetic
 from zurich_air.data.aircraft import TrafficSnapshot
 from zurich_air.data.metar import Weather
@@ -104,6 +104,7 @@ def main(argv: list[str] | None = None) -> int:
         "days, countdowns and the welcome card's date",
     )
     _add_config_arg(preview)
+    _add_city_arg(preview)
     preview.add_argument("--out", type=Path, help="output directory (default: display.output_dir)")
     preview.add_argument(
         "--scale", type=int, default=1, help="also write an Nx nearest-neighbour enlargement"
@@ -113,6 +114,7 @@ def main(argv: list[str] | None = None) -> int:
         "once", parents=[common], help="fetch live traffic once and update the display"
     )
     _add_config_arg(once)
+    _add_city_arg(once)
     _add_mock_args(once)
     once.add_argument(
         "--save-json", type=Path, metavar="FILE", help="also save the raw provider response"
@@ -130,6 +132,7 @@ def main(argv: list[str] | None = None) -> int:
         help="show why aircraft are (not) featured: scores, phases, routes and reasons",
     )
     _add_config_arg(explain)
+    _add_city_arg(explain)
     traffic = explain.add_mutually_exclusive_group()
     traffic.add_argument(
         "--scene",
@@ -170,6 +173,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     _add_config_arg(panel)
 
+    city = commands.add_parser(
+        "city",
+        parents=[common],
+        help="show the cities, or switch to another one (the running display follows)",
+        description="Without a name, list the cities of [cities] names and mark the active "
+        "one. With a name, or next, make it the active city: the running service notices "
+        "within a second and shows it; a restart keeps it.",
+    )
+    _add_config_arg(city)
+    city.add_argument("name", nargs="?", help="a city from [cities] names, or next")
+
     args = parser.parse_args(argv)
     configure_logging(args.log_level)
     if args.command == "preview":
@@ -184,6 +198,8 @@ def main(argv: list[str] | None = None) -> int:
         return _doctor(args)
     if args.command == "panel-test":
         return _panel_test(args, parser)
+    if args.command == "city":
+        return _city(args, parser)
     parser.print_help()
     return 0
 
@@ -207,6 +223,13 @@ def _add_config_arg(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--config", type=Path, help="TOML config file (default: built-in)")
 
 
+def _add_city_arg(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--city",
+        help="use this city from [cities] names for this command only, without switching",
+    )
+
+
 def _add_mock_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--out", type=Path, help="mock display output directory (default: display.output_dir)"
@@ -218,9 +241,39 @@ def _add_mock_args(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _city(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    # Only [cities] is read, so that a broken city file or a bad saved choice can always
+    # be switched away from.
+    if args.config is None:
+        parser.error("the city command needs --config, the file with [cities] names")
+    try:
+        choice = load_cities(args.config)
+    except ConfigError as exc:
+        parser.error(str(exc))
+    names = choice.names
+    if not names:
+        parser.error("no cities to switch between: add [cities] names to the config file")
+    active = cities.current(choice)
+    if args.name is None:
+        for name in names:
+            print(("* " if name == active else "  ") + name)
+        return 0
+    target = cities.following(choice, active) if args.name == "next" else args.name
+    if target not in names:
+        parser.error(f"unknown city {target!r}; choose from {', '.join(names)} or next")
+    try:
+        load_config(args.config, city=target)  # refuse a broken city file before switching
+        cities.save(choice, target)
+    except (ConfigError, OSError) as exc:
+        print(f"zurich-air: error: cannot switch to {target}: {exc}", file=sys.stderr)
+        return 1
+    print(f"switched to {target}")
+    return 0
+
+
 def _load(args: argparse.Namespace, parser: argparse.ArgumentParser) -> Config:
     try:
-        return load_config(args.config)
+        return load_config(args.config, city=getattr(args, "city", None))
     except ConfigError as exc:
         parser.error(str(exc))
 
@@ -233,9 +286,23 @@ def _live(args: argparse.Namespace, parser: argparse.ArgumentParser, *, once: bo
         print(f"zurich-air: error: {exc}", file=sys.stderr)
         return 2
     provider = build_provider(config.provider)
-    app = App(config, provider, display, extras=Extras.from_config(config))
+    reload = None
+    if config.cities.names and not once:
+        path = args.config
+
+        def reload(name: str) -> Config:
+            return load_config(path, city=name)
+
+    app = App(config, provider, display, extras=Extras.from_config(config), reload=reload)
     if not once:
-        return app.run()
+        button = None
+        if config.cities.button_gpio:
+            button = cities.CityButton(config.cities, check=reload)
+        try:
+            return app.run()
+        finally:
+            if button is not None:
+                button.close()
     try:
         report = app.tick()
     finally:

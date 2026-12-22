@@ -4,7 +4,7 @@ Where Zurich Air stands and where it might go. Only **v1** is a commitment. **v2
 chosen scope and a hope rather than a date. Everything else is a list of ideas, each with
 what it would take and what is still unknown; ideas change as the device meets real
 walls, real Wi-Fi and real traffic. To discuss one, or to propose your own,
-[open an issue](https://github.com/nandometzger/zurich-air/issues).
+[open an issue](https://github.com/azerfui/berlin-air-raspberryPi/issues).
 
 - [v1: Christmas 2026](#v1-christmas-2026)
 - [v1.x: polish](#v1x-polish)

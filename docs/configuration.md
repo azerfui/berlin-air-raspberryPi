@@ -90,6 +90,7 @@ runways in use and routes.
 | `latitude` | `47.458056` | Airport reference point, degrees north. Distances for arrivals and departures are measured from here. |
 | `longitude` | `8.548056` | Airport reference point, degrees east. |
 | `elevation_ft` | `1416` | Field elevation in feet. A report slower than 5 kt and no more than 600 ft above it counts as on the ground; level flight up to 2000 ft above it can still count as an arrival. The runways in use are inferred from heights above it. |
+| `transition_altitude_ft` | `7000` | The national transition altitude in feet: altitudes from here up are shown as flight levels (`FL070`), lower ones in feet. Switzerland 7000, Germany 5000, the London TMA 6000, Japan 14000. Between 1000 and 20000. |
 | `runways` | Zürich's three runways | Runway thresholds as `[lat1, lon1, lat2, lon2]`, one array per runway, drawn as a small glyph of the runway layout. Leave empty (`[]`) for a generic airport marker, a small ring at the reference point. The defaults come from [OurAirports](https://ourairports.com/) (public domain). |
 | `runways_in_use` | `true` | Infer the runways in use from the traffic and show them in the footer (`LDG 14 · DEP 28`). Uses the bundled runways of `icao`, not `runways`. |
 
@@ -438,6 +439,21 @@ Every text may use `{name}` only.
 | `contact` | `""` | A line for the printed user manual (`scripts/render-manual.py`) saying whom to ask when something is wrong. Empty leaves it out. Keep it short for the postcard edition (`--paper postcard`): its card has room for a line or two. |
 | `upcoming` | `true` | Whether the manual's last page (or the postcards' last card) lists the next 12 months of your own days and countdowns. `false` keeps them secret for a gift: the page then says only that a few days of your own are a surprise, and its example greeting is a built-in day. Without own days it changes nothing. |
 
+### `[cities]`
+
+Several cities to switch between. Each is a file `cities/<name>.toml` holding only the
+tables that differ between cities (`[location]`, `[airport]`, `[radar]`, `[weather]`);
+everything else in `config.toml` is shared. The repository ships `berlin`, `london` and
+`tokyo`. See [Switch between cities](#switch-between-cities).
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `names` | `[]` | The cities, in the order the button cycles through them. Lower case; each names its file. Empty: one city, configured in `config.toml` as usual. |
+| `active` | `""` | The city before any switch. Empty: the first of `names`. |
+| `dir` | `"cities"` | Where the city files are, relative to the working directory. |
+| `state_file` | `"state/city"` | Holds the city last switched to, so that a restart keeps it. Relative to the working directory. |
+| `button_gpio` | `0` | BCM number of a GPIO pin with a push button to ground; each press moves on to the next city. `0`: no button. |
+
 ## The adsb.lol API key
 
 adsb.lol works without a key. If you have one, Zurich Air sends it with every adsb.lol
@@ -485,6 +501,7 @@ icao = "<ICAO code>"        # e.g. "LSGG": runways in use, weather station, rout
 latitude = <latitude>       # airport reference point
 longitude = <longitude>
 elevation_ft = <feet>       # field elevation
+transition_altitude_ft = <feet> # the country's transition altitude
 runways = []                # [] draws a generic airport marker
 ```
 
@@ -514,6 +531,40 @@ runways = []                # [] draws a generic airport marker
 - **Previews.** The synthetic scenes of `zurich-air preview` are placed around Zürich and
   will not appear on a radar centred elsewhere. Check the result with live data instead:
   `uv run zurich-air once --config config.toml`, then open `previews/latest.png`.
+
+### Switch between cities
+
+```toml
+[cities]
+names = ["berlin", "london", "tokyo"]
+button_gpio = 5             # optional: a push button between GPIO 5 (pin 29) and GND (pin 30)
+```
+
+The display starts with Berlin. To switch, press the button, or on the Pi run:
+
+```sh
+.venv/bin/zurich-air city --config config.toml          # list them, * marks the active one
+.venv/bin/zurich-air city tokyo --config config.toml    # or: city next
+```
+
+The running service notices within a second and draws the new city on the next update;
+its trails, flight list and runways in use start afresh. The choice is kept in
+`state/city` and survives a restart. To try a city without switching, pass `--city` to
+`preview`, `once` or `explain`.
+
+- **A city file** sets only `[location]`, `[airport]`, `[radar]` and `[weather]`; a table
+  it sets is merged over the one in `config.toml`, key by key. If `config.toml` has
+  `[[radar.places]]` of its own, every city file must set `radar.places` too, or the
+  places of one city land outside the range of another.
+- **A broken city file** is never switched to: `city` refuses it, the button skips it,
+  and if the saved city stops loading, the display starts with the default city
+  instead, or else the first city that loads, and logs why. `zurich-air city berlin` always works to switch back.
+- **The clock, quiet hours and special days** follow the active city's time zone: with
+  Tokyo on the display, the clock shows Tokyo time.
+- **Pins.** GPIO 5 (physical pin 29) sits next to a ground pin (30) and is not used by
+  the panel, which takes GPIO 8, 10, 11, 17, 24 and 25 (see
+  [Connect the panel](raspberry-pi.md#connect-the-panel)); those are refused. The pin's
+  internal pull-up is used, so the button needs no resistor, just two jumper wires.
 
 ### Metric units
 

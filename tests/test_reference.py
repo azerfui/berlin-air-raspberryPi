@@ -53,6 +53,8 @@ def test_type_sets_are_described():
 def test_is_rescue():
     assert is_rescue(Aircraft("4b0001", 47.0, 8.0, callsign="SAZ12"))
     assert is_rescue(Aircraft("4b0001", 47.0, 8.0, callsign="saz7"))
+    assert is_rescue(Aircraft("3c0001", 52.5, 13.4, callsign="CHX31"))  # Christoph 31, Berlin
+    assert is_rescue(Aircraft("400001", 51.5, -0.1, callsign="HLE27"))  # Helimed, London
     assert not is_rescue(Aircraft("4b0001", 47.0, 8.0, callsign="SAZ"))
     assert not is_rescue(Aircraft("4b0001", 47.0, 8.0, callsign="SWR12"))
     assert not is_rescue(Aircraft("4b0001", 47.0, 8.0))

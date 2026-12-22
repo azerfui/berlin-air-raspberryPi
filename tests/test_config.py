@@ -65,6 +65,8 @@ def test_int_promoted_to_float(tmp_path):
         '[display]\nbackend = "crt"\n',
         "[aircraft]\nfeatured = 12\n",
         "[radar]\ntrails = 1\n",
+        "[airport]\ntransition_altitude_ft = 500\n",
+        "[airport]\ntransition_altitude_ft = 50000\n",
     ],
 )
 def test_invalid_configs_rejected(tmp_path, toml):

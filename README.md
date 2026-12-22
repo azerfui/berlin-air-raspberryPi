@@ -2,9 +2,24 @@
 
 **Live air traffic around Zürich on a framed e-paper display: a quiet radar for the wall.**
 
-[![CI](https://github.com/nandometzger/zurich-air/actions/workflows/ci.yml/badge.svg)](https://github.com/nandometzger/zurich-air/actions/workflows/ci.yml)
+[![CI](https://github.com/azerfui/berlin-air-raspberryPi/actions/workflows/ci.yml/badge.svg)](https://github.com/azerfui/berlin-air-raspberryPi/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
+
+> [!NOTE]
+> **This fork** shows Berlin, with London and Tokyo a button press away. It is based on
+> [Zurich Air](https://github.com/nandometzger/zurich-air) by Nando Metzger (MIT). To
+> install it on the Pi, follow [Build your own](#build-your-own) below, which clones this
+> fork; then add the cities to `~/zurich-air/config.toml`:
+>
+> ```toml
+> [cities]
+> names = ["berlin", "london", "tokyo"]
+> button_gpio = 5   # optional: push button between pin 29 (GPIO 5) and pin 30 (GND)
+> ```
+>
+> and `sudo systemctl restart zurich-air`. See
+> [Switch between cities](docs/configuration.md#switch-between-cities).
 
 <p align="center">
   <img src="docs/images/photo-frame-radar.jpg" width="660" alt="Photo of the finished Zurich Air: a light oak picture frame on a wooden table, the 4.2 inch e-paper panel showing a radar of aircraft around Zürich, five flights and the airport's weather.">
@@ -129,7 +144,7 @@ Try it in a minute, without hardware. You need [uv](https://docs.astral.sh/uv/),
 fetches a suitable Python by itself.
 
 ```sh
-git clone https://github.com/nandometzger/zurich-air.git
+git clone https://github.com/azerfui/berlin-air-raspberryPi.git
 cd zurich-air
 uv sync
 uv run zurich-air preview                   # synthetic scenes → previews/typical.png, …
@@ -169,7 +184,7 @@ card to a running service:
 
    ```sh
    sudo apt install -y git
-   git clone https://github.com/nandometzger/zurich-air.git ~/zurich-air
+   git clone https://github.com/azerfui/berlin-air-raspberryPi.git ~/zurich-air
    ~/zurich-air/scripts/install-pi.sh
    ```
 
@@ -182,7 +197,7 @@ card to a running service:
 > **mock mode** and draws each frame to `~/zurich-air/previews/latest.png`.
 > The guide has been followed on a real Pi Zero 2 W with the panel (November and December
 > 2026); the parts not yet tried on a device say so. If something differs on yours, please
-> [open an issue](https://github.com/nandometzger/zurich-air/issues).
+> [open an issue](https://github.com/azerfui/berlin-air-raspberryPi/issues).
 
 ## Configuration
 
