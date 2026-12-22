@@ -21,7 +21,7 @@ hardware. No Raspberry Pi is needed to work on Zurich Air.
 Install [uv](https://docs.astral.sh/uv/); it fetches the right Python by itself.
 
 ```sh
-git clone https://github.com/nandometzger/zurich-air.git
+git clone https://github.com/azerfui/berlin-air-raspberryPi.git
 cd zurich-air
 uv sync                                 # .venv with Python 3.13, pytest and ruff
 uv run pytest -q                        # the test suite

@@ -32,7 +32,7 @@ REQUIRED_PACKAGES=(git curl ca-certificates python3-venv)
 HARDWARE_PACKAGES=(python3-spidev python3-lgpio python3-gpiozero)
 
 APP_DIR=${ZURICH_AIR_DIR:-$HOME/zurich-air}
-REPO_URL=${ZURICH_AIR_REPO:-https://github.com/nandometzger/zurich-air.git}
+REPO_URL=${ZURICH_AIR_REPO:-https://github.com/azerfui/berlin-air-raspberryPi.git}
 BRANCH=${ZURICH_AIR_BRANCH:-main}
 PULL=1
 USER_NAME=

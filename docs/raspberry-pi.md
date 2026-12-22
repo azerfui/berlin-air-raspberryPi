@@ -425,7 +425,7 @@ command from your computer (the quick path) or step by step; both do the same.
 *On your computer*, with `<user>` replaced by your user name (one line):
 
 ```sh
-ssh -t <user>@zurich-air.local 'sudo apt update && sudo apt full-upgrade -y && sudo raspi-config nonint do_spi 0 && sudo apt install -y git && git clone https://github.com/nandometzger/zurich-air.git ~/zurich-air && ~/zurich-air/scripts/install-pi.sh && sudo reboot'
+ssh -t <user>@zurich-air.local 'sudo apt update && sudo apt full-upgrade -y && sudo raspi-config nonint do_spi 0 && sudo apt install -y git && git clone https://github.com/azerfui/berlin-air-raspberryPi.git ~/zurich-air && ~/zurich-air/scripts/install-pi.sh && sudo reboot'
 ```
 
 `-t` gives the commands a terminal, so that `sudo` can ask for a password. When you see
@@ -478,7 +478,7 @@ Run these three commands as your normal user (not with `sudo` in front):
 
 ```sh
 sudo apt install -y git
-git clone https://github.com/nandometzger/zurich-air.git ~/zurich-air
+git clone https://github.com/azerfui/berlin-air-raspberryPi.git ~/zurich-air
 ~/zurich-air/scripts/install-pi.sh
 ```
 

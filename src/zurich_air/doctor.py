@@ -59,7 +59,9 @@ SYSTEMCTL_TIMEOUT_S = 10.0
 
 NEEDS_CONFIG = "needs a valid config"
 AIRPORT_MISMATCH_KM = 5.0  # airport.icao and the configured position disagree beyond this
-REPORT_HINT = "reinstall, or report it with this output: github.com/nandometzger/zurich-air/issues"
+REPORT_HINT = (
+    "reinstall, or report it with this output: github.com/azerfui/berlin-air-raspberryPi/issues"
+)
 
 Timer = Callable[[], float]  # seconds, for measuring durations
 Systemctl = Callable[..., str]  # systemctl(*args) -> its standard output, stripped

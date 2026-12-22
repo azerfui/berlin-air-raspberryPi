@@ -6,7 +6,7 @@
 
 [Unit]
 Description=Zurich Air e-paper flight display
-Documentation=https://github.com/nandometzger/zurich-air/blob/main/docs/raspberry-pi.md
+Documentation=https://github.com/azerfui/berlin-air-raspberryPi/blob/main/docs/raspberry-pi.md
 # Start once the network is up. The app also rides out later outages on its own.
 Wants=network-online.target
 After=network-online.target
