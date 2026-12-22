@@ -262,7 +262,8 @@ def test_a_saved_broken_city_falls_back_at_start(broken_london, caplog):
     Path("state/city").write_text("london\n")  # e.g. saved before the file broke
     cfg = load_config(broken_london)
     assert cfg.location.name == "Berlin"
-    assert "cannot load the saved city london, using berlin" in caplog.text
+    assert "cannot load city london" in caplog.text
+    assert "using city berlin instead" in caplog.text
 
 
 def test_the_city_command_recovers_from_a_saved_broken_city(broken_london, capsys):
@@ -303,3 +304,44 @@ def test_no_city_to_go_to_leaves_the_choice(broken_london, tmp_path):
 
     assert cities.advance(choice, check) is None
     assert not Path("state/city").exists()
+
+
+def test_start_falls_back_to_the_first_city_that_loads(broken_london, tmp_path, caplog):
+    (tmp_path / "cities" / "berlin.toml").write_text("[location\n")  # the default
+    Path("state").mkdir()
+    Path("state/city").write_text("london\n")  # the saved choice
+    assert load_config(broken_london).location.name == "Tokyo"
+    assert "using city tokyo instead" in caplog.text
+
+
+def test_start_fails_cleanly_when_no_city_loads(broken_london, tmp_path):
+    (tmp_path / "cities" / "berlin.toml").write_bytes(b'[location]\nname = "\xff"\n')
+    (tmp_path / "cities" / "tokyo.toml").unlink()
+    (tmp_path / "cities" / "tokyo.toml").mkdir()  # reading it fails with an OSError
+    with pytest.raises(ConfigError, match="no city loads") as raised:
+        load_config(broken_london)
+    for name in ("berlin", "london", "tokyo"):
+        assert f"{name}:" in str(raised.value)
+
+
+def test_a_city_file_that_is_not_utf8_is_a_config_error(setup, tmp_path):
+    (tmp_path / "cities").unlink()
+    (tmp_path / "cities").mkdir()
+    (tmp_path / "cities" / "berlin.toml").write_bytes(b'[location]\nname = "Berl\xefn"\n')
+    with pytest.raises(ConfigError, match="not UTF-8"):
+        load_config(setup, city="berlin")
+
+
+def test_an_unreadable_city_file_is_a_config_error(setup, tmp_path):
+    (tmp_path / "cities").unlink()
+    (tmp_path / "cities").mkdir()
+    (tmp_path / "cities" / "berlin.toml").mkdir()
+    with pytest.raises(ConfigError, match="cannot read"):
+        load_config(setup, city="berlin")
+
+
+def test_a_config_file_that_is_not_utf8_is_a_config_error(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_bytes(b'[location]\nname = "Z\xfcrich"\n')
+    with pytest.raises(ConfigError, match="not UTF-8"):
+        load_config(path)

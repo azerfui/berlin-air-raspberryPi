@@ -339,15 +339,23 @@ def load_config(path: str | Path | None = None, *, city: str | None = None) -> C
 
     if city is not None:
         return _with_city(data, shared, city)
+    # The saved choice, then the default, then every other city in order: a broken file
+    # must not keep the display, or the way back, from starting.
     default = shared.cities.active or names[0]
     saved = cities.saved(shared.cities)
-    if saved is not None and saved != default:
+    candidates = list(dict.fromkeys([*([saved] if saved else []), default, *names]))
+    problems: list[str] = []
+    for name in candidates:
         try:
-            return _with_city(data, shared, saved)
+            config = _with_city(data, shared, name)
         except ConfigError as exc:
-            # A broken file must not keep the display, or the way back, from starting.
-            log.error("cannot load the saved city %s, using %s instead: %s", saved, default, exc)
-    return _with_city(data, shared, default)
+            log.error("cannot load city %s: %s", name, exc)
+            problems.append(f"{name}: {exc}")
+            continue
+        if problems:
+            log.error("using city %s instead", name)
+        return config
+    raise ConfigError("no city loads; " + "; ".join(problems))
 
 
 def load_cities(path: str | Path) -> CitiesConfig:
@@ -391,6 +399,10 @@ def _read_toml(path: Path) -> dict[str, Any]:
         raise ConfigError(f"config file not found: {path}") from exc
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"invalid TOML in {path}: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise ConfigError(f"{path} is not UTF-8 text: {exc}") from exc
+    except OSError as exc:
+        raise ConfigError(f"cannot read {path}: {exc.strerror or exc}") from exc
 
 
 def _build(cls: type, data: dict[str, Any], prefix: str) -> Any:
