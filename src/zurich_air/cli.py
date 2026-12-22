@@ -18,7 +18,7 @@ from PIL import Image
 
 from zurich_air import __version__, cities, doctor
 from zurich_air.app import FETCH_MARGIN_KM, App
-from zurich_air.config import Config, ConfigError, load_config, validate_panel
+from zurich_air.config import Config, ConfigError, load_cities, load_config, validate_panel
 from zurich_air.data import synthetic
 from zurich_air.data.aircraft import TrafficSnapshot
 from zurich_air.data.metar import Weather
@@ -242,24 +242,30 @@ def _add_mock_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _city(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    config = _load(args, parser)
-    names = config.cities.names
+    # Only [cities] is read, so that a broken city file or a bad saved choice can always
+    # be switched away from.
+    if args.config is None:
+        parser.error("the city command needs --config, the file with [cities] names")
+    try:
+        choice = load_cities(args.config)
+    except ConfigError as exc:
+        parser.error(str(exc))
+    names = choice.names
     if not names:
         parser.error("no cities to switch between: add [cities] names to the config file")
+    active = cities.current(choice)
     if args.name is None:
         for name in names:
-            print(("* " if name == config.cities.active else "  ") + name)
+            print(("* " if name == active else "  ") + name)
         return 0
-    target = (
-        cities.following(config.cities, config.cities.active) if args.name == "next" else args.name
-    )
+    target = cities.following(choice, active) if args.name == "next" else args.name
     if target not in names:
         parser.error(f"unknown city {target!r}; choose from {', '.join(names)} or next")
     try:
         load_config(args.config, city=target)  # refuse a broken city file before switching
-        cities.save(config.cities, target)
+        cities.save(choice, target)
     except (ConfigError, OSError) as exc:
-        print(f"zurich-air: error: {exc}", file=sys.stderr)
+        print(f"zurich-air: error: cannot switch to {target}: {exc}", file=sys.stderr)
         return 1
     print(f"switched to {target}")
     return 0
@@ -291,7 +297,7 @@ def _live(args: argparse.Namespace, parser: argparse.ArgumentParser, *, once: bo
     if not once:
         button = None
         if config.cities.button_gpio:
-            button = cities.CityButton(config.cities)
+            button = cities.CityButton(config.cities, check=reload)
         try:
             return app.run()
         finally:

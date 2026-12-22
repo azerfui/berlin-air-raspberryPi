@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
+import logging
 import re
 import string
 import tomllib
@@ -57,6 +58,9 @@ SPECIAL_DAY_IDS: tuple[str, ...] = (
 # An ICAO location indicator such as "LSZH" (in any case).
 ICAO_CODE = re.compile(r"[A-Za-z0-9]{4}")
 MIN_WEATHER_INTERVAL_S = 60.0  # METARs are issued every 30 minutes: no need to ask more often
+
+
+log = logging.getLogger(__name__)
 
 
 class ConfigError(ValueError):
@@ -333,9 +337,30 @@ def load_config(path: str | Path | None = None, *, city: str | None = None) -> C
         return shared
     from zurich_air import cities  # here: cities imports this module
 
-    chosen = city if city is not None else cities.saved(shared.cities)
-    if chosen is None:
-        chosen = shared.cities.active or names[0]
+    if city is not None:
+        return _with_city(data, shared, city)
+    default = shared.cities.active or names[0]
+    saved = cities.saved(shared.cities)
+    if saved is not None and saved != default:
+        try:
+            return _with_city(data, shared, saved)
+        except ConfigError as exc:
+            # A broken file must not keep the display, or the way back, from starting.
+            log.error("cannot load the saved city %s, using %s instead: %s", saved, default, exc)
+    return _with_city(data, shared, default)
+
+
+def load_cities(path: str | Path) -> CitiesConfig:
+    """Only the ``[cities]`` table of *path*, without loading any city file.
+
+    For switching: it works whatever state the city files and the saved choice are in.
+    """
+    return _build(Config, _read_toml(Path(path)), "").cities
+
+
+def _with_city(data: dict[str, Any], shared: Config, chosen: str) -> Config:
+    """*data* with the tables of city *chosen* laid over it."""
+    names = shared.cities.names
     if chosen not in names:
         raise ConfigError(f"unknown city {chosen!r}; cities.names has {', '.join(names)}")
     city_path = Path(shared.cities.dir) / f"{chosen}.toml"
@@ -348,8 +373,12 @@ def load_config(path: str | Path | None = None, *, city: str | None = None) -> C
         )
     merged = dict(data)
     for table, values in city_data.items():
+        if not isinstance(values, dict):
+            raise ConfigError(f"{city_path}: {table} must be a table, [{table}]")
         base = data.get(table, {})
-        merged[table] = {**base, **values} if isinstance(base, dict) else values
+        if not isinstance(base, dict):
+            raise ConfigError(f"[{table}] must be a table")
+        merged[table] = {**base, **values}
     merged["cities"] = {**data.get("cities", {}), "active": chosen}
     return _build(Config, merged, "")
 

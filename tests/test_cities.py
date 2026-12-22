@@ -220,3 +220,86 @@ def test_the_running_loop_switches_within_a_second(setup):
     assert app.run(stop, handle_signals=False) == 0
     assert calls == [53, 36]  # Berlin, then Tokyo
     assert stop.waits == [1.0]  # one poll, not the full minute
+
+
+@pytest.fixture
+def broken_london(setup, tmp_path):
+    """Berlin and Tokyo as shipped, London's file broken."""
+    (tmp_path / "cities").unlink()
+    (tmp_path / "cities").mkdir()
+    for name in ("berlin", "tokyo"):
+        (tmp_path / "cities" / f"{name}.toml").write_bytes(
+            (ROOT / "cities" / f"{name}.toml").read_bytes()
+        )
+    (tmp_path / "cities" / "london.toml").write_text('airport = "LHR"\n')  # valid TOML
+    return setup
+
+
+def test_a_city_table_that_is_not_a_table_is_a_config_error(broken_london):
+    with pytest.raises(ConfigError, match="airport must be a table"):
+        load_config(broken_london, city="london")
+
+
+def test_a_malformed_city_does_not_crash_the_running_app(broken_london, caplog):
+    config = load_config(broken_london)
+    app = App(
+        config,
+        Provider(),
+        Display(),
+        extras=Extras(config),
+        clock=lambda: T0,
+        reload=lambda name: load_config(broken_london, city=name),
+    )
+    Path("state").mkdir()
+    Path("state/city").write_text("london\n")
+    assert not app._check_city()
+    assert app.config.location.name == "Berlin"
+    assert "cannot switch to london" in caplog.text
+
+
+def test_a_saved_broken_city_falls_back_at_start(broken_london, caplog):
+    Path("state").mkdir()
+    Path("state/city").write_text("london\n")  # e.g. saved before the file broke
+    cfg = load_config(broken_london)
+    assert cfg.location.name == "Berlin"
+    assert "cannot load the saved city london, using berlin" in caplog.text
+
+
+def test_the_city_command_recovers_from_a_saved_broken_city(broken_london, capsys):
+    Path("state").mkdir()
+    Path("state/city").write_text("london\n")
+    assert main(["city", "--config", str(broken_london)]) == 0
+    assert "* london" in capsys.readouterr().out
+    assert main(["city", "berlin", "--config", str(broken_london)]) == 0
+    assert Path("state/city").read_text() == "berlin\n"
+
+
+def test_the_city_command_refuses_a_broken_city(broken_london, capsys):
+    assert main(["city", "london", "--config", str(broken_london)]) == 1
+    assert "cannot switch to london" in capsys.readouterr().err
+    assert not Path("state/city").exists()
+
+
+def test_the_button_skips_a_broken_city(broken_london):
+    choice = load_config(broken_london).cities
+
+    def check(name):
+        return load_config(broken_london, city=name)
+
+    assert cities.advance(choice, check) == "tokyo"  # london skipped, never saved
+    assert cities.advance(choice, check) == "berlin"
+    button = cities.CityButton(choice, check=check)
+    button._pressed()
+    assert Path("state/city").read_text() == "tokyo\n"
+    button.close()
+
+
+def test_no_city_to_go_to_leaves_the_choice(broken_london, tmp_path):
+    (tmp_path / "cities" / "tokyo.toml").write_text("[location\n")
+    choice = load_config(broken_london).cities
+
+    def check(name):
+        return load_config(broken_london, city=name)
+
+    assert cities.advance(choice, check) is None
+    assert not Path("state/city").exists()

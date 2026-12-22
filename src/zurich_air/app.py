@@ -254,7 +254,7 @@ class App:
             return False
         try:
             config = self._reload(name)
-        except ConfigError as exc:
+        except (ConfigError, OSError) as exc:
             log.error("cannot switch to %s: %s", name, exc)
             self._watch.current = name  # do not retry a broken file every second
             return False

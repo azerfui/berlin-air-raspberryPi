@@ -556,6 +556,9 @@ its trails, flight list and runways in use start afresh. The choice is kept in
   it sets is merged over the one in `config.toml`, key by key. If `config.toml` has
   `[[radar.places]]` of its own, every city file must set `radar.places` too, or the
   places of one city land outside the range of another.
+- **A broken city file** is never switched to: `city` refuses it, the button skips it,
+  and if the saved city stops loading, the display starts with the default city
+  instead and logs why. `zurich-air city berlin` always works to switch back.
 - **The clock, quiet hours and special days** follow the active city's time zone: with
   Tokyo on the display, the clock shows Tokyo time.
 - **Pins.** GPIO 5 (physical pin 29) sits next to a ground pin (30) and is not used by
